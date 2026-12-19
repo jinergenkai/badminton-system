@@ -495,6 +495,78 @@ class TestBoard(Base):
         self.assertEqual(by["m4"]["last_ended"], "")
 
 
+class TestRounds(Base):
+    """Lượt đấu ghi từ tab Xếp sân + ghép với trận app đếm điểm."""
+    def setUp(self):
+        super().setUp()
+        con = db.connect()
+        con.execute("DELETE FROM rounds")
+        con.commit()
+        con.close()
+
+    def rnd(self, rid="r1", hhmm="18:20", **kw):
+        return {"id": rid, "day": TODAY, "court": "Sân 1", "team_a": ["m0", "m1"], "team_b": ["m2", "m3"],
+                "ended_at": f"{TODAY}T{hhmm}:00", "winner": "", **kw}
+
+    def post(self, r, pw=PASS):
+        return http("POST", "/api/rounds", {"pass": pw, "round": r})
+
+    def day(self):
+        return http("GET", "/api/pickup?date=" + TODAY)[1]
+
+    def played(self, pid="m0"):
+        return next(p for p in self.day()["pickup"] if p["id"] == pid)["played"]
+
+    def test_counts_without_app_and_no_elo(self):
+        elo = {p["id"]: p["elo"] for p in self.day()["pickup"]}
+        self.assertEqual(self.post(self.rnd(winner="A"))[0], 200)
+        self.assertEqual(self.post(self.rnd(winner="A"))[0], 200)   # gửi lại -> vẫn 1 trận
+        j = self.day()
+        self.assertEqual((j["matches"], len(j["history"])), (1, 1))
+        m0 = next(p for p in j["pickup"] if p["id"] == "m0")
+        self.assertEqual((m0["played"], m0["last_ended"]), (1, TODAY + "T18:20:00"))
+        self.assertIn("m0", j["names"])
+        self.assertEqual({p["id"]: p["elo"] for p in j["pickup"]}, elo)
+
+    def test_winner_delete_and_no_resurrect(self):
+        self.post(self.rnd())
+        self.post(self.rnd(winner="B"))
+        self.assertEqual(self.day()["history"][0]["winner"], "B")
+        self.post(self.rnd(deleted=True))
+        self.post(self.rnd())
+        self.assertEqual(self.day()["history"], [])
+
+    def test_two_hosts_same_tap(self):
+        self.post(self.rnd("r1", "18:20"))
+        st, j = self.post(self.rnd("r2", "18:21", winner="A"))
+        self.assertEqual((st, j["id"]), (200, "r1"))
+        self.assertEqual(self.day()["matches"], 1)
+        self.assertEqual(self.day()["history"][0]["winner"], "A")
+        self.post(self.rnd("r3", "18:40"))                          # trận sau thật sự
+        self.assertEqual(self.day()["matches"], 2)
+
+    def test_links_with_app_match(self):
+        self.post(self.rnd("r1", "18:20"))
+        self.post(self.rnd("r2", "18:45"))
+        # app sync MUỘN; đội ghi đảo bên vẫn là cùng trận
+        http("POST", "/api/sync/matches", {"matches": [match("t1", ["m2", "m3"], ["m1", "m0"], 21, 10, TODAY, "18:00")]})
+        h = self.day()["history"]
+        self.assertEqual([(x["source"], x["round_id"]) for x in h], [("app", "r1"), ("court", "r2")])
+        self.assertEqual(self.played(), 2)
+        # người khác / cách quá xa -> hai trận riêng
+        http("POST", "/api/sync/matches", {"matches": [match("t2", ["m0", "m1"], ["m2", "m4"], 21, 10, TODAY, "18:30")]})
+        self.assertEqual(self.played(), 3)
+        http("POST", "/api/sync/matches", {"matches": [match("t3", ["m0", "m1"], ["m2", "m3"], 21, 10, TODAY, "15:00")]})
+        self.assertEqual(self.played(), 4)
+
+    def test_validation(self):
+        self.assertEqual(self.post(self.rnd(), "sai")[0], 401)
+        for bad in (dict(team_a=["m0"]), dict(team_a=["m0", "m2"]), dict(winner="C"),
+                    dict(ended_at="hôm qua"), dict(day="19-12"), dict(team_b=["m2", None])):
+            self.assertEqual(self.post(self.rnd(**bad))[0], 400, bad)
+        self.assertEqual(self.post(None)[0], 400)
+
+
 def tearDownModule():
     API.shutdown()
     VERCEL.shutdown()

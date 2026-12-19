@@ -454,38 +454,136 @@ def save_board(day: str, rev: int, board) -> tuple[bool, dict]:
     return True, get_board(day)
 
 
+ROUND_DUP_SECONDS = 120        # 2 máy cùng bấm "Xong trận" một sân
+ROUND_LINK_SECONDS = 45 * 60   # host bấm "Xong trận" muộn tối đa bấy nhiêu so với app
+
+
+def _ts(s: str):
+    """ISO giờ VN không offset -> datetime (bỏ phần lẻ giây). Hỏng/rỗng -> None."""
+    from datetime import datetime
+    try:
+        return datetime.strptime(str(s or "")[:19], "%Y-%m-%dT%H:%M:%S")
+    except ValueError:
+        return None
+
+
+def save_round(r) -> str:
+    """Ghi/sửa/xoá (deleted=true) một lượt đấu từ tab Xếp sân. Idempotent theo id.
+    Trả id đang giữ lượt này (khác id gửi lên nếu máy khác vừa ghi đúng lượt đó)."""
+    if not isinstance(r, dict):
+        raise ValueError("round phải là object")
+    rid, day = str(r.get("id") or "").strip(), str(r.get("day") or "").strip()
+    if not rid or len(rid) > 64:
+        raise ValueError("round cần 'id'")
+    if len(day) != 10 or _ts(day + "T00:00:00") is None:
+        raise ValueError("day phải dạng YYYY-MM-DD")
+    a, b = r.get("team_a"), r.get("team_b")
+    if not (isinstance(a, list) and isinstance(b, list) and len(a) == len(b) == 2):
+        raise ValueError("mỗi đội đúng 2 người")
+    four = [str(x or "").strip() for x in a + b]
+    if not all(four) or len(set(four)) != 4:
+        raise ValueError("cần 4 người khác nhau")
+    end = _ts(r.get("ended_at"))
+    if end is None:
+        raise ValueError("ended_at phải là ISO")
+    winner = str(r.get("winner") or "")
+    if winner not in ("", "A", "B"):
+        raise ValueError("winner phải là A, B hoặc trống")
+    deleted = 1 if r.get("deleted") else 0
+
+    con = connect()
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        if con.execute("SELECT 1 FROM rounds WHERE id=?", (rid,)).fetchone():
+            # thành phần + giờ là bất biến; chỉ sửa được người thắng và xoá
+            con.execute("UPDATE rounds SET winner=?, deleted=MAX(deleted,?) WHERE id=?",
+                        (winner, deleted, rid))
+        else:
+            for o in con.execute("SELECT * FROM rounds WHERE day=? AND deleted=0", (day,)).fetchall():
+                same = {o["a1"], o["a2"]} == set(four[:2]) and {o["b1"], o["b2"]} == set(four[2:])
+                if same and abs((_ts(o["ended_at"]) - end).total_seconds()) <= ROUND_DUP_SECONDS:
+                    if winner and not deleted:
+                        con.execute("UPDATE rounds SET winner=? WHERE id=?", (winner, o["id"]))
+                    con.commit()
+                    return o["id"]
+            con.execute(
+                "INSERT INTO rounds(id,day,court,a1,a2,b1,b2,ended_at,winner,deleted)"
+                " VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (rid, day, str(r.get("court") or "").strip()[:20], *four,
+                 end.strftime("%Y-%m-%dT%H:%M:%S"), winner, deleted))
+        con.commit()
+        return rid
+    finally:
+        con.close()
+
+
+def day_history(con: sqlite3.Connection, day: str) -> list[dict]:
+    """Mọi trận trong ngày, cũ -> mới, từ HAI nguồn:
+      - 'app'   : trận đếm điểm (matches) — có tỉ số
+      - 'court' : lượt bấm "Xong trận" ở tab Xếp sân (rounds)
+    Lượt sân trùng với trận app thì chỉ giữ trận app (round_id trỏ về lượt sân).
+    Trùng = đúng 4 người đó, và là lần "Xong trận" đầu tiên của họ sau khi trận app
+    bắt đầu. Ghép lúc đọc nên app sync muộn bao lâu cũng đúng."""
+    teams: dict[str, dict[str, list[str]]] = {}
+    for x in con.execute("SELECT mp.match_id, mp.player_id, mp.team FROM match_players mp"
+                         " JOIN matches m ON m.id=mp.match_id WHERE substr(m.played_at,1,10)=?"
+                         " ORDER BY mp.rowid", (day,)):
+        teams.setdefault(x["match_id"], {"A": [], "B": []})[x["team"]].append(x["player_id"])
+    rounds = [{"id": x["id"], "source": "court", "court": x["court"], "round_id": x["id"],
+               "team_a": [x["a1"], x["a2"]], "team_b": [x["b1"], x["b2"]], "winner": x["winner"],
+               "started_at": "", "ended_at": x["ended_at"]}
+              for x in con.execute("SELECT * FROM rounds WHERE day=? AND deleted=0"
+                                   " ORDER BY ended_at, id", (day,))]
+    out, linked = [], set()
+    for m in con.execute("SELECT * FROM matches WHERE substr(played_at,1,10)=?"
+                         " ORDER BY played_at, id", (day,)).fetchall():
+        t = teams.get(m["id"], {"A": [], "B": []})
+        e = {"id": m["id"], "source": "app", "court": "", "round_id": "",
+             "team_a": t["A"], "team_b": t["B"], "winner": m["winner"],
+             "score_a": m["team_a_score"], "score_b": m["team_b_score"],
+             "started_at": m["played_at"], "ended_at": m["ended_at"] or m["played_at"]}
+        start, end, four = _ts(m["played_at"]), _ts(e["ended_at"]), set(t["A"] + t["B"])
+        for r in rounds:
+            if start is None or end is None or set(r["team_a"] + r["team_b"]) != four:
+                continue
+            tap = _ts(r["ended_at"])
+            if tap < start:
+                continue
+            if (tap - end).total_seconds() <= ROUND_LINK_SECONDS:
+                linked.add(r["id"])
+                e["round_id"], e["court"] = r["id"], r["court"]
+            break   # chỉ xét lần bấm ĐẦU TIÊN sau khi trận bắt đầu
+        out.append(e)
+    out += [r for r in rounds if r["id"] not in linked]
+    out.sort(key=lambda e: (str(e["ended_at"])[:19], e["id"]))
+    return out
+
+
 def pickup_by_date(day: str) -> dict:
     """Cho một NGÀY (YYYY-MM-DD, giờ VN): mỗi người active + số trận đã đánh trong
-    ngày + lần cuối vào sân + Elo. Phone gửi played_at dạng ISO giờ local không
-    offset, nên 10 ký tự đầu chính là ngày VN.
+    ngày + lần cuối vào sân + Elo, kèm lịch sử trận trong ngày (day_history). Phone
+    gửi played_at dạng ISO giờ local không offset, nên 10 ký tự đầu chính là ngày VN.
     Xếp: ít trận nhất trước, cùng số trận thì ai nghỉ lâu hơn trước."""
     day = (day or "").strip()[:10]
     con = connect()
     try:
         players = con.execute(
-            "SELECT id,name,short,avatar,elo,source,level,host FROM players WHERE active=1"
+            "SELECT id,name,short,avatar,elo,source,level,host,active FROM players"
             " ORDER BY name COLLATE NOCASE"
         ).fetchall()
-        rows = con.execute(
-            "SELECT mp.player_id AS pid, m.played_at AS t, m.ended_at AS e FROM match_players mp"
-            " JOIN matches m ON m.id=mp.match_id WHERE substr(m.played_at,1,10)=?",
-            (day,),
-        ).fetchall()
-        n_matches = con.execute(
-            "SELECT COUNT(*) FROM matches WHERE substr(played_at,1,10)=?", (day,)
-        ).fetchone()[0]
+        history = day_history(con, day)
         counts: dict[str, dict] = {}
-        for row in rows:
-            c = counts.setdefault(row["pid"], {"played": 0, "last": "", "end": ""})
-            c["played"] += 1
-            if (row["t"] or "") > c["last"]:
-                c["last"] = row["t"] or ""
-            # giờ RỜI sân gần nhất (không có ended_at thì lấy giờ vào sân)
-            end = row["e"] or row["t"] or ""
-            if end > c["end"]:
-                c["end"] = end
+        for h in history:
+            for pid in h["team_a"] + h["team_b"]:
+                c = counts.setdefault(pid, {"played": 0, "last": "", "end": ""})
+                c["played"] += 1
+                c["last"] = max(c["last"], h["started_at"] or h["ended_at"])
+                # giờ RỜI sân gần nhất (không có ended_at thì lấy giờ vào sân)
+                c["end"] = max(c["end"], h["ended_at"])
         out = []
         for p in players:
+            if not p["active"]:
+                continue
             c = counts.get(p["id"], {"played": 0, "last": "", "end": ""})
             out.append({
                 "id": p["id"], "name": p["name"], "short": p["short"], "avatar": p["avatar"],
@@ -493,7 +591,9 @@ def pickup_by_date(day: str) -> dict:
                 "played": c["played"], "last_played": c["last"], "last_ended": c["end"],
             })
         out.sort(key=lambda x: (x["played"], x["last_played"] or "", x["name"].lower()))
-        return {"date": day, "matches": n_matches, "pickup": out}
+        # tên cho mọi người có trong lịch sử, kể cả người đã bị ẩn khỏi danh bạ
+        names = {p["id"]: p["short"] or p["name"] for p in players if p["id"] in counts}
+        return {"date": day, "matches": len(history), "pickup": out, "history": history, "names": names}
     finally:
         con.close()
 

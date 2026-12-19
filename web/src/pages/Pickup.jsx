@@ -4,6 +4,8 @@
 //   3. Khay "Đang chờ": card từng người, xếp chờ lâu nhất trước (chưa đánh = chờ lâu nhất),
 //      rồi ít trận hơn. Chạm card → vào ô đang chọn (hoặc ô trống đầu tiên).
 //      Chạm người trên sân → về khay. "Tự xếp" lấy 4 người ưu tiên, chia cặp lệch Elo ít nhất.
+//   4. "Xong trận" ghi một lượt vào lịch sử ngày (không cần app đếm điểm; trận app sync lên
+//      thì backend tự ghép, không đếm đôi). Lịch sử đó nuôi số trận, giờ chờ và "Tự xếp".
 //      Kéo-thả (giữ ~0.2s trên điện thoại): card → ô, ô → ô (đổi chỗ), ô → khay (gỡ ra).
 // Bảng lưu ở backend theo ngày (rev chống ghi đè) → máy khác cùng thấy; sau này phone
 // đọc bảng này để gửi cặp xuống band. Logic thuần ở lib/courts.js (có test).
@@ -28,6 +30,7 @@ import { alpha } from "@mui/material/styles";
 import { api, API_BASE, todayVN } from "../lib/api.js";
 import * as C from "../lib/courts.js";
 import { useAuth } from "../lib/auth.jsx";
+import { useRoundQueue } from "../lib/rounds.js";
 import { LEVELS, levelOf } from "../lib/levels.js";
 import RankFrame from "../components/rank/RankFrame.jsx";
 import { Iconify } from "../components/iconify/index.jsx";
@@ -90,7 +93,7 @@ function Slot({ ci, si, p, side, selected, onClick, disabled }) {
 }
 
 // ---------- một sân ----------
-function CourtCard({ court, ci, people, sel, setSel, isAdmin, onSlot, onAuto, onClear, onRemove, canRemove, now }) {
+function CourtCard({ court, ci, people, sel, setSel, isAdmin, onSlot, onAuto, onReshuffle, onDone, onClear, onRemove, canRemove }) {
   const ps = court.slots.map((id) => (id ? people.get(id) || { id, name: id, elo: 1000, played: 0 } : null));
   const full = ps.every(Boolean);
   const diff = full ? Math.abs((ps[0].elo || 1000) + (ps[1].elo || 1000) - (ps[2].elo || 1000) - (ps[3].elo || 1000)) : null;
@@ -131,8 +134,8 @@ function CourtCard({ court, ci, people, sel, setSel, isAdmin, onSlot, onAuto, on
       </Box>
       {isAdmin && (
         <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
-          <Button fullWidth size="small" variant="contained" onClick={() => onAuto(ci)} disabled={full} startIcon={<Iconify icon="solar:shuffle-bold" width={18} />}>Tự xếp</Button>
-          <Button fullWidth size="small" variant="outlined" color="inherit" onClick={() => onClear(ci)} disabled={!ps.some(Boolean)} startIcon={<Iconify icon="solar:check-circle-bold" width={18} />}>Xong trận</Button>
+          <Button fullWidth size="small" variant="contained" onClick={() => (full ? onReshuffle(ci) : onAuto(ci))} startIcon={<Iconify icon="solar:shuffle-bold" width={18} />}>{full ? "Xếp lại" : "Tự xếp"}</Button>
+          <Button fullWidth size="small" variant="outlined" color="inherit" onClick={() => (full ? onDone(ci) : onClear(ci))} disabled={!ps.some(Boolean)} startIcon={<Iconify icon="solar:check-circle-bold" width={18} />}>{full || !ps.some(Boolean) ? "Xong trận" : "Dọn sân"}</Button>
         </Stack>
       )}
     </Card>
@@ -187,6 +190,56 @@ function DragChip({ p }) {
       <RankFrame p={p} size={40} sx={{ my: -0.5 }} />
       <Typography variant="subtitle2">{p.short || p.name}</Typography>
     </Stack>
+  );
+}
+
+// ---------- dialog lịch sử trận trong ngày ----------
+function HistoryDialog({ open, onClose, history, nameOf, isAdmin, onWinner, onDelete }) {
+  const team = (h, side) => {
+    const win = h.winner === side;
+    const color = side === "A" ? "error" : "info";
+    const canEdit = isAdmin && h.source === "court";
+    return (
+      <Box component={canEdit ? "button" : "div"} type={canEdit ? "button" : undefined}
+        onClick={canEdit ? () => onWinner(h, win ? "" : side) : undefined}
+        aria-pressed={canEdit ? win : undefined} aria-label={canEdit ? `${side === "A" ? "Đỏ" : "Xanh"} thắng` : undefined}
+        sx={(t) => ({ flex: "1 1 0", minWidth: 0, px: 1, py: 0.75, borderRadius: 1, font: "inherit", textAlign: "left", color: "text.primary",
+          cursor: canEdit ? "pointer" : "default", border: `1px solid ${alpha(t.palette[color].main, win ? 0.8 : 0.2)}`,
+          bgcolor: win ? alpha(t.palette[color].main, 0.12) : "transparent" })}>
+        {(side === "A" ? h.team_a : h.team_b).map((id) => (
+          <Typography key={id} variant="body2" noWrap sx={{ fontWeight: win ? 700 : 400, lineHeight: 1.4 }}>{nameOf(id)}</Typography>
+        ))}
+      </Box>
+    );
+  };
+  return (
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
+      <DialogTitle>Lịch sử trận · {history.length}</DialogTitle>
+      <DialogContent>
+        {history.length === 0 && <Typography variant="body2" color="text.secondary">Chưa có trận nào. Bấm "Xong trận" là tự ghi vào đây.</Typography>}
+        <Stack spacing={1.5}>
+          {history.map((h, i) => ({ h, no: i + 1 })).reverse().map(({ h, no }) => (
+            <Box key={h.id}>
+              <Stack direction="row" alignItems="center" sx={{ mb: 0.5, minHeight: 28 }}>
+                <Typography variant="caption" color="text.secondary" sx={{ flexGrow: 1 }}>
+                  Trận {no} · {String(h.ended_at).slice(11, 16)}{h.court && ` · ${h.court}`}
+                </Typography>
+                {h.source === "app"
+                  ? <Label color="success">{h.score_a}–{h.score_b}</Label>
+                  : isAdmin && <IconButton size="small" onClick={() => onDelete(h)} aria-label={`Xoá trận ${no}`} sx={{ color: "text.disabled" }}><Iconify icon="solar:trash-bin-trash-bold" width={16} /></IconButton>}
+              </Stack>
+              <Stack direction="row" spacing={1}>{team(h, "A")}{team(h, "B")}</Stack>
+            </Box>
+          ))}
+        </Stack>
+        {history.length > 0 && (
+          <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1.5 }}>
+            {isAdmin && "Chạm đội thắng để ghi kết quả (không bắt buộc). "}Trận có tỉ số lấy từ app đếm điểm. Trận ghi ở đây chưa tính vào Elo và tiền cầu.
+          </Typography>
+        )}
+      </DialogContent>
+      <DialogActions><Button variant="contained" onClick={onClose}>Xong</Button></DialogActions>
+    </Dialog>
   );
 }
 
@@ -273,19 +326,29 @@ export default function Pickup() {
   const auth = useAuth();
   const isAdmin = auth.isAdmin;
   const [day, setDay] = useState(todayVN);
-  const [counts, setCounts] = useState(null); // {date, matches, pickup:[...]}
+  const [counts, setCounts] = useState(null); // {date, matches, pickup:[...], history:[...], names:{}} từ server
   const [board, setBoard] = useState(null);
   const [err, setErr] = useState("");
   const [ci, setCi] = useState(0);
   const [sel, setSel] = useState(null); // {ci, si} ô đang chọn
   const [openPresent, setOpenPresent] = useState(false);
-  const [toast, setToast] = useState("");
+  const [openHistory, setOpenHistory] = useState(false);
+  const [toastState, setToastState] = useState({ open: false, msg: "" }); // + round: vừa xong, hỏi ai thắng · undo: fn
+  const setToast = useCallback((msg, extra) => setToastState({ open: !!msg, msg, ...extra }), []);
+  const closeToast = () => setToastState((t) => ({ ...t, open: false }));
   const [saving, setSaving] = useState(false);
   const [now, setNow] = useState(Date.now());
   const st = useRef({ rev: 0, dirty: false, timer: null, saving: false, board: null, day: null });
 
   // ----- tải -----
-  const loadCounts = useCallback((d) => api.getPickupDay(d).then((j) => { if (st.current.day === d) setCounts(j); }), []);
+  const seq = useRef({ sent: 0, shown: 0 }); // bỏ câu trả lời về muộn hơn bản đang hiện
+  const loadCounts = useCallback((d) => {
+    const n = ++seq.current.sent;
+    return api.getPickupDay(d).then((j) => {
+      if (st.current.day !== d || n < seq.current.shown) return;
+      seq.current.shown = n; setCounts(j);
+    });
+  }, []);
   const loadBoard = useCallback((d, force) => api.getBoard(d).then((j) => {
     const s = st.current;
     if (s.day !== d || (!force && (s.dirty || s.saving))) return; // đang sửa thì không đè
@@ -346,12 +409,25 @@ export default function Pickup() {
     clearTimeout(s.timer); s.timer = setTimeout(flush, SAVE_DELAY);
   }, [flush]);
 
+  // ----- lượt đấu: gửi nền, mất mạng thì chờ gửi lại -----
+  const warned = useRef(false);
+  const { pending, put: putRound } = useRoundQueue({
+    passRef: auth.passRef, enabled: isAdmin,
+    onSent: async () => { warned.current = false; await loadCounts(st.current.day).catch(() => {}); },
+    onError: (e) => {
+      if (warned.current) return; // báo một lần, không lặp mỗi 15 giây
+      warned.current = true;
+      setToast(`Trận đã ghi trên máy này, chưa gửi được lên server (${e.message || e}). Sẽ tự gửi lại.`);
+    },
+  });
+
   // ----- dữ liệu dẫn xuất -----
-  const people = useMemo(() => new Map((counts?.pickup || []).map((p) => [p.id, p])), [counts]);
+  const view = useMemo(() => (counts ? C.mergeRounds(counts, pending.filter((r) => r.day === day)) : null), [counts, pending, day]);
+  const people = useMemo(() => new Map((view?.pickup || []).map((p) => [p.id, p])), [view]);
   const present = useMemo(() => new Set(board?.present || []), [board]);
   const busy = useMemo(() => (board ? C.onCourtIds(board) : new Set()), [board]);
-  const tray = useMemo(() => C.byPriority((counts?.pickup || []).filter((p) => present.has(p.id) && !busy.has(p.id)), now),
-    [counts, present, busy, now]);
+  const tray = useMemo(() => C.byPriority((view?.pickup || []).filter((p) => present.has(p.id) && !busy.has(p.id)), now),
+    [view, present, busy, now]);
   const courtIdx = board ? Math.min(ci, board.courts.length - 1) : 0;
 
   // ----- thao tác -----
@@ -375,9 +451,46 @@ export default function Pickup() {
   };
   const onAuto = (c) => {
     if (tray.length === 0) { setToast("Không còn ai đang chờ — tick thêm người ở \"Hôm nay ai tới\"."); return; }
-    update((b) => C.autoFill(b, c, counts?.pickup || [], Date.now()));
+    tried.current[c] = new Set();
+    update((b) => C.autoFill(b, c, view.pickup, Date.now(), { history: view.history }));
     setSel(null);
   };
+  // "Xếp lại": mỗi lần bấm ra một cách khác; có hoàn tác vì sân có thể đang đánh dở
+  const tried = useRef({}); // ci -> Set(lineupKey đã đưa ra)
+  const restore = (c, slots) => update((b) => {
+    if (!b.courts[c]) return b;
+    const elsewhere = new Set(b.courts.flatMap((x, i) => (i === c ? [] : x.slots)));
+    return { ...b, courts: b.courts.map((x, i) => (i === c ? { ...x, slots: slots.map((id) => (elsewhere.has(id) || !b.present.includes(id) ? null : id)) } : x)) };
+  });
+  const onReshuffle = (c) => {
+    const cur = st.current.board;
+    const old = cur.courts[c].slots;
+    const avoid = (tried.current[c] ||= new Set());
+    avoid.add(C.lineupKey(old));
+    const next = C.reshuffle(cur, c, view.pickup, Date.now(), { history: view.history, avoid });
+    const k = C.lineupKey(next.courts[c].slots);
+    if (avoid.has(k)) tried.current[c] = new Set([k]); // hết cách mới -> bắt đầu vòng lại
+    update(() => next);
+    setSel(null);
+    setToast("Đã xếp lại", { undo: () => restore(c, old) });
+  };
+  const onDone = (c) => {
+    const cur = st.current.board;
+    const r = C.makeRound(cur, c, day, `r-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
+    if (!r) return;
+    const slots = cur.courts[c].slots;
+    putRound(r);
+    update((b) => C.clearCourt(b, c));
+    tried.current[c] = new Set();
+    setSel(null); setNow(Date.now());
+    setToast("Đã ghi trận. Ai thắng?", {
+      round: r,
+      undo: () => { putRound({ ...r, deleted: true }); if (st.current.day === r.day && !st.current.board?.courts[c]?.slots.some(Boolean)) restore(c, slots); },
+    });
+  };
+  // dòng lịch sử -> bản ghi gửi lên server (bỏ các trường chỉ để hiển thị)
+  const asRound = (h) => ({ id: h.round_id, day, court: h.court, team_a: h.team_a, team_b: h.team_b, ended_at: h.ended_at, winner: h.winner });
+  const nameOf = (id) => { const p = people.get(id); return p ? p.short || p.name : counts?.names?.[id] || id; };
   const onLevel = async (p, level) => {
     try {
       await api.setLevel(auth.passRef.current, p.id, level);
@@ -510,9 +623,9 @@ export default function Pickup() {
               Chrome Android hiểu vuốt ngang là "quay lại trang trước" (thoát khỏi web). */}
           <Box onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={() => { touch.current = null; }}
             sx={{ touchAction: "pan-y", overscrollBehaviorX: "none", flexShrink: 0, position: "relative" }}>
-            <CourtCard court={board.courts[courtIdx]} ci={courtIdx} people={people} sel={sel} setSel={setSel} isAdmin={isAdmin} now={now}
-              onSlot={onSlot} onAuto={onAuto} onClear={(c) => { update((b) => C.clearCourt(b, c)); setSel(null); }}
-              onRemove={(c) => { update((b) => C.removeCourt(b, c)); setCi(Math.max(0, c - 1)); setSel(null); }}
+            <CourtCard court={board.courts[courtIdx]} ci={courtIdx} people={people} sel={sel} setSel={setSel} isAdmin={isAdmin} 
+              onSlot={onSlot} onAuto={onAuto} onReshuffle={onReshuffle} onDone={onDone} onClear={(c) => { update((b) => C.clearCourt(b, c)); setSel(null); }}
+              onRemove={(c) => { tried.current = {}; update((b) => C.removeCourt(b, c)); setCi(Math.max(0, c - 1)); setSel(null); }}
               canRemove={board.courts.length > 1} />
             {board.courts.length > 1 && (
               <Stack direction="row" justifyContent="center" spacing={0.75} sx={{ position: "absolute", left: 0, right: 0, bottom: -9 }}>
@@ -529,8 +642,10 @@ export default function Pickup() {
             <Stack direction="row" alignItems="center" sx={{ px: 0.5, mb: 0.5, flexShrink: 0 }}>
               <Box sx={{ typography: "overline", color: "text.secondary", flexGrow: 1 }}>
                 Đang chờ · {tray.length}
-                <Box component="span" sx={{ textTransform: "none", fontWeight: 500, ml: 0.75 }}>· {busy.size} trên sân · {counts.matches} trận hôm nay</Box>
+                <Box component="span" sx={{ textTransform: "none", fontWeight: 500, ml: 0.75 }}>· {busy.size} trên sân</Box>
               </Box>
+              <Button size="small" color="inherit" onClick={() => setOpenHistory(true)} startIcon={<Iconify icon={pending.length ? "solar:cloud-upload-bold" : "solar:history-bold"} width={16} />}
+                sx={{ py: 0, px: 0.75, minHeight: 28, color: "text.secondary", whiteSpace: "nowrap" }}>{view.matches} trận</Button>
               {sel && isAdmin && <Label color={sel.si < 2 ? "error" : "info"}>→ {sel.si < 2 ? "Đỏ" : "Xanh"} {sel.si % 2 + 1}</Label>}
             </Stack>
             <Box sx={{ flex: 1, minHeight: 0, overflowY: { xs: "auto", sm: "visible" }, overscrollBehavior: "contain", pb: 0.5 }}>
@@ -550,12 +665,23 @@ export default function Pickup() {
 
           <DragOverlay dropAnimation={null}>{dragPid ? <DragChip p={people.get(dragPid)} /> : null}</DragOverlay>
 
-          <PresentDialog open={openPresent} onClose={() => setOpenPresent(false)} list={counts.pickup} present={present}
+          <HistoryDialog open={openHistory} onClose={() => setOpenHistory(false)} history={view.history} nameOf={nameOf} isAdmin={isAdmin}
+            onWinner={(h, winner) => putRound({ ...asRound(h), winner })}
+            onDelete={(h) => { putRound({ ...asRound(h), deleted: true }); }} />
+          <PresentDialog open={openPresent} onClose={() => setOpenPresent(false)} list={view.pickup} present={present}
             isAdmin={isAdmin} onToggle={(id) => update((b) => C.togglePresent(b, id))} onAddGuest={onAddGuest} onLevel={onLevel} onHost={onHost} />
         </DndContext>
       )}
 
-      <Snackbar open={!!toast} autoHideDuration={3200} onClose={() => setToast("")} message={toast}
+      <Snackbar open={toastState.open} autoHideDuration={toastState.round ? 9000 : toastState.undo ? 6000 : 3200} message={toastState.msg}
+        onClose={(_, why) => { if (why !== "clickaway" || !toastState.undo) closeToast(); }}
+        action={toastState.undo && (
+          <>
+            {toastState.round && <Button size="small" color="error" onClick={() => { putRound({ ...toastState.round, winner: "A" }); closeToast(); }}>Đỏ</Button>}
+            {toastState.round && <Button size="small" color="info" onClick={() => { putRound({ ...toastState.round, winner: "B" }); closeToast(); }}>Xanh</Button>}
+            <Button size="small" color="inherit" onClick={() => { toastState.undo(); closeToast(); }}>Hoàn tác</Button>
+          </>
+        )}
         anchorOrigin={{ vertical: "bottom", horizontal: "center" }} sx={{ bottom: { xs: 90, sm: 24 } }} />
     </Stack>
   );

@@ -350,6 +350,19 @@ class Handler(BaseHTTPRequestHandler):
             if not ok:
                 return self._send(409, {"error": "conflict", "server": cur})
             return self._send(200, {"ok": True, **cur})
+        # Lịch sử lượt đấu của tab Xếp sân (ghi / sửa người thắng / xoá), theo id.
+        if path == "/api/rounds":
+            body = self._read_json()
+            if not isinstance(body, dict):
+                return self._send(400, {"error": "body không phải JSON"})
+            if not _pass_ok(body.get("pass")):
+                return self._send(401, {"error": "sai mật khẩu quản trị"})
+            try:
+                return self._send(200, {"ok": True, "id": db.save_round(body.get("round"))})
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
+            except Exception as e:  # noqa: BLE001
+                return self._send(500, {"error": str(e)})
         # Host sân: chỉ là nhãn, mật khẩu quản trị.
         if path == "/api/players/host":
             body = self._read_json()

@@ -91,3 +91,79 @@ test("ngày", () => {
   assert.equal(C.shiftDay("2026-03-01", -1), "2026-02-28");
   assert.equal(C.dayLabel("2026-11-23"), "T2 · 23/11");
 });
+
+// ---------- lịch sử + tránh lặp ----------
+/** Chạy n trận liên tiếp trên `courts` sân, mỗi trận ghi lịch sử như bấm "Xong trận". */
+function play(nPeople, courts, games, elo = (i) => 900 + ((i * 137) % 300)) {
+  const counts = { matches: 0, history: [], pickup: Array.from({ length: nPeople }, (_, i) => P("p" + i, elo(i), 0)) };
+  let b = { present: counts.pickup.map((p) => p.id), courts: Array.from({ length: courts }, (_, i) => C.emptyCourt(i)) };
+  const rounds = [];
+  let t = NOW;
+  for (let g = 0; g < games + courts; g++) {
+    const ci = g % courts;
+    const r = C.makeRound(b, ci, "2026-11-23", "r" + g, t);
+    if (r) rounds.push(r);
+    const v = C.mergeRounds(counts, rounds);
+    b = C.autoFill(C.clearCourt(b, ci), ci, v.pickup, t, { history: v.history });
+    t += (15 * 60e3) / courts;
+  }
+  return C.mergeRounds(counts, rounds);
+}
+const spread = (v) => { const x = v.pickup.map((p) => p.played); return Math.max(...x) - Math.min(...x); };
+const groups = (v) => new Set(v.history.map((h) => [...h.team_a, ...h.team_b].sort().join())).size;
+const maxPartner = (v) => {
+  const n = C.pairCounts(v.history);
+  return Math.max(...v.pickup.flatMap((a) => v.pickup.filter((b) => b.id !== a.id).map((b) => n.partner(a.id, b.id))));
+};
+
+test("4 người: xoay đủ 3 cách chia cặp", () => {
+  const v = play(4, 1, 6);
+  assert.equal(new Set(v.history.slice(0, 3).map((h) => C.lineupKey([...h.team_a, ...h.team_b]))).size, 3);
+  assert.equal(maxPartner(v), 2);
+});
+
+test("nhiều người: trộn nhóm, không ai bị bỏ lại, số trận lệch ít", () => {
+  for (const [n, c, g] of [[5, 1, 10], [6, 1, 12], [7, 1, 14], [8, 1, 16], [10, 2, 20], [12, 2, 24], [16, 3, 36]]) {
+    const v = play(n, c, g);
+    const info = `${n} người ${c} sân: lệch ${spread(v)}, nhóm ${groups(v)}/${v.history.length}, cặp ${maxPartner(v)}`;
+    if (process.env.SIM) console.log(info);
+    assert.ok(spread(v) <= 2, info);
+    assert.ok(groups(v) >= Math.min(5, g / 3), info);
+    assert.ok(maxPartner(v) <= 4, info);
+  }
+});
+
+test("xếp lại: lần lượt ra cách khác, luôn giữ 2 người chờ lâu nhất", () => {
+  let b = C.autoFill({ present: all, courts: [C.emptyCourt(0)] }, 0, people, NOW);
+  const avoid = new Set([C.lineupKey(b.courts[0].slots)]);
+  for (let i = 0; i < 6; i++) {
+    b = C.reshuffle(b, 0, people, NOW, { avoid });
+    const k = C.lineupKey(b.courts[0].slots);
+    assert.ok(!avoid.has(k));
+    assert.ok(b.courts[0].slots.includes("c") && b.courts[0].slots.includes("b"));
+    avoid.add(k);
+  }
+});
+
+test("xong trận: cần đủ 4 người; số trận và giờ chờ đổi ngay, hoàn tác thì trở lại", () => {
+  let b = { present: all, courts: [C.emptyCourt(0)] };
+  assert.equal(C.makeRound(C.place(b, 0, 0, "a"), 0, "2026-11-23", "r1", NOW), null);
+  b = C.autoFill(b, 0, people, NOW);
+  const r = C.makeRound(b, 0, "2026-11-23", "r1", NOW);
+  assert.equal(r.ended_at, "2026-11-23T20:00:00");
+  const counts = { matches: 0, history: [], pickup: people };
+  const v = C.mergeRounds(counts, [r]);
+  const c = v.pickup.find((p) => p.id === "c");
+  assert.deepEqual([v.matches, c.played, C.waitLabel(c, NOW + 5 * 60e3)], [1, 1, "chờ 5'"]);
+  assert.deepEqual(C.mergeRounds(counts, [{ ...r, deleted: true }]).pickup, people);
+  // server đã có lượt này, đang chờ xoá -> trừ đi
+  const srv = { matches: 1, history: v.history, pickup: v.pickup };
+  const un = C.mergeRounds(srv, [{ ...r, deleted: true }]);
+  assert.deepEqual([un.matches, un.pickup.find((p) => p.id === "c").played], [0, 0]);
+  // đã gửi xong mà pending chưa dọn -> không đếm đôi
+  assert.equal(C.mergeRounds(srv, [r]).matches, 1);
+  // đã ghép với trận app -> không đếm đôi, kết quả theo app
+  const app = { ...srv, history: [{ ...v.history[0], source: "app", winner: "A" }] };
+  const m = C.mergeRounds(app, [{ ...r, winner: "B" }]);
+  assert.deepEqual([m.matches, m.history[0].winner], [1, "A"]);
+});

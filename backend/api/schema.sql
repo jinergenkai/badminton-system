@@ -65,3 +65,19 @@ CREATE TABLE IF NOT EXISTS boards (
   rev        INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- Lượt đấu ghi từ tab Xếp sân (bấm "Xong trận"). Nguồn RIÊNG, không cần app đếm điểm.
+-- Trận của app nằm ở matches; db.day_history() ghép hai nguồn lúc đọc (không đếm đôi).
+-- Chưa nối vào tiền cầu / Elo. winner để trống được (host không bắt buộc ghi ai thắng).
+CREATE TABLE IF NOT EXISTS rounds (
+  id         TEXT PRIMARY KEY,            -- web tự sinh -> gửi lại không bị trùng
+  day        TEXT NOT NULL,               -- YYYY-MM-DD = ngày của bảng xếp sân
+  court      TEXT NOT NULL DEFAULT '',
+  a1 TEXT NOT NULL, a2 TEXT NOT NULL,     -- Đỏ = đội A
+  b1 TEXT NOT NULL, b2 TEXT NOT NULL,     -- Xanh = đội B
+  ended_at   TEXT NOT NULL,               -- ISO giờ VN không offset (như matches)
+  winner     TEXT NOT NULL DEFAULT '',    -- 'A' | 'B' | ''
+  deleted    INTEGER NOT NULL DEFAULT 0,  -- xoá mềm: bản gửi lại muộn không làm sống lại
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_rounds_day ON rounds(day);
