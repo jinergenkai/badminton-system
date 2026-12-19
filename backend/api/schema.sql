@@ -61,7 +61,7 @@ CREATE INDEX IF NOT EXISTS idx_mp_match ON match_players(match_id);
 -- Sau này phone đọc bảng này để gửi cặp xuống band.
 CREATE TABLE IF NOT EXISTS boards (
   day        TEXT PRIMARY KEY,            -- YYYY-MM-DD giờ VN
-  data       TEXT NOT NULL,               -- {"present":[id..],"courts":[{"name","slots":[4]}]}
+  data       TEXT NOT NULL,               -- {"present":[id..],"courts":[{"name","slots":[4]}],"plan"?:{"courts","time","note"},"seen"?:{id:{"in","out"}}}
   rev        INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

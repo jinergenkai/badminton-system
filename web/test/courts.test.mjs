@@ -15,8 +15,66 @@ const people = [
 ];
 const all = people.map((p) => p.id);
 
-test("ưu tiên: chưa đánh > chờ lâu > ít trận", () => {
-  assert.deepEqual(C.byPriority(people, NOW).map((p) => p.id), ["c", "b", "e", "d", "a", "f"]);
+const T = (hhmm) => Date.parse(`2026-11-23T${hhmm}:00+07:00`);
+const R = (court, hhmm, ...ids) => ({ court, ended_at: `2026-11-23T${hhmm}:00`, team_a: ids.slice(0, 2), team_b: ids.slice(2) });
+const rank = (ids, now, o) => C.rankWaiting(ids.map((id) => P(id, 1000, (o.history || []).filter((h) => [...h.team_a, ...h.team_b].includes(id)).length)), T(now), o);
+const order = (l) => l.map((x) => x.p.id).join("");
+
+test("ưu tiên: ít trận trước, bằng nhau thì chờ lâu tính từ lúc kết thúc trận", () => {
+  assert.equal(order(C.rankWaiting(people, NOW)), "cbedaf");
+  const history = [R("S1", "19:20", "a", "b", "c", "d"), R("S1", "19:36", "e", "f", "a", "b")];
+  const r = rank(["a", "c", "e", "g"], "19:40", { history });
+  assert.equal(order(r), "gcea");               // g 0 trận · c, e 1 trận nhưng c rời sân sớm hơn · a 2 trận
+  assert.equal(r[1].wait, 20 * 60e3);           // c: từ 19:20, không phải từ lúc vào sân
+});
+
+test("ưu tiên: tới trước trận đầu là như nhau, kể cả tới lúc đang phông cầu", () => {
+  const seen = { a: { in: "2026-11-23T18:30:00" }, b: { in: "2026-11-23T19:00:00" }, c: { in: "2026-11-21T10:00:00" }, d: { in: "2026-11-23T19:20:00" } };
+  const history = [R("S1", "19:25", "w", "x", "y", "z")]; // trận đầu bắt đầu khoảng 19:10
+  const r = rank(["a", "b", "c", "d"], "19:26", { history, seen, salt: "x", present: ["a", "b", "c", "d"] });
+  assert.deepEqual(r.slice(0, 3).map((x) => x.wait), Array(3).fill(16 * 60e3));
+  assert.equal(r[3].p.id, "d");                 // tới giữa trận đầu: không vượt người đã chờ sẵn
+  const days = new Set(Array.from({ length: 12 }, (_, i) => order(rank(["a", "b", "c"], "19:00", { salt: "d" + i }))));
+  assert.ok(days.size > 2);                     // hoà thì bốc thăm theo ngày, không phải luôn theo ABC
+});
+
+test("ưu tiên: tới trễ được đánh bù tới khi kém 1 trận; đánh liền thì nhường", () => {
+  const history = [R("S1", "19:15", "a", "b", "c", "d"), R("S1", "19:30", "a", "b", "c", "d"), R("S1", "19:45", "a", "b", "c", "d")];
+  const all4 = ["a", "b", "c", "d", "z"];
+  const seen = { z: { in: "2026-11-23T19:45:00" } };
+  let z = rank(all4, "19:50", { history, seen, present: all4 }).find((x) => x.p.id === "z");
+  assert.equal(z.games, 1);                     // mọi người 3 trận: z tính như 1, còn được bù 2
+  const more = [...history, R("S1", "20:00", "z", "a", "b", "c"), R("S1", "20:15", "z", "a", "b", "d")];
+  z = rank(all4, "20:16", { history: more, seen, present: all4 }).find((x) => x.p.id === "z");
+  assert.deepEqual([z.streak, z.games], [2, 4]); // 2 trận + 1 (trễ) + 1 (đang đánh liền 2)
+  assert.equal(rank(all4, "20:30", { history: more, seen, present: all4 }).find((x) => x.p.id === "z").streak, 0); // đã nghỉ
+});
+
+test("tick có mặt ghi giờ tới; bỏ nhầm rồi tick lại thì giữ giờ cũ, về rồi quay lại thì tính mới", () => {
+  let b = C.togglePresent({ present: [], courts: [C.emptyCourt(0)] }, "a", T("19:00"));
+  assert.equal(b.seen.a.in, "2026-11-23T19:00:00");
+  b = C.togglePresent(C.togglePresent(b, "a", T("19:30")), "a", T("19:32"));
+  assert.equal(b.seen.a.in, "2026-11-23T19:00:00");
+  b = C.togglePresent(C.togglePresent(b, "a", T("19:40")), "a", T("20:10"));
+  assert.equal(b.seen.a.in, "2026-11-23T20:10:00");
+});
+
+test("khay chờ: 4 người đầu đúng là 4 người Tự xếp gọi", () => {
+  const counts = { matches: 0, history: [], pickup: Array.from({ length: 9 }, (_, i) => P("p" + i, 900 + i * 30, 0)) };
+  let b = { present: counts.pickup.map((p) => p.id), courts: [C.emptyCourt(0)] };
+  const rounds = [];
+  for (let g = 0; g < 12; g++) {
+    const now = NOW + g * 15 * 60e3, v = C.mergeRounds(counts, rounds), o = { history: v.history, salt: "s" };
+    const shown = C.callOrder(b, v.pickup, now, o);
+    assert.equal(shown.length, 9);
+    b = C.autoFill(b, 0, v.pickup, now, o);
+    assert.deepEqual(shown.slice(0, 4).map((x) => x.p.id).sort(), [...b.courts[0].slots].sort());
+    rounds.push(C.makeRound(b, 0, "2026-11-23", "r" + g, now + 15 * 60e3));
+    b = C.clearCourt(b, 0);
+  }
+});
+
+test("nhãn giờ chờ", () => {
   assert.equal(C.waitLabel(people[1], NOW), "chờ 40'");
   assert.equal(C.waitLabel(people[2], NOW), "chưa đánh");
   assert.equal(C.waitLabel(P("x", 1000, 1, "2026-11-23T18:55:00"), NOW), "chờ 1h05");
@@ -84,6 +142,19 @@ test("kéo-thả: đổi chỗ giữa 2 ô, từ khay thì đẩy người cũ r
   const toEmpty = C.moveTo(b, 0, 3, "b");            // ô trống: chỉ dời
   assert.equal(toEmpty.courts[0].slots[3], "b");
   assert.equal(toEmpty.courts[1].slots[2], null);
+});
+
+test("sân đã đặt: thêm/bớt tab sân, không bỏ sân đang có người; lịch tháng", () => {
+  const b0 = { present: all, courts: [C.emptyCourt(0)] };
+  const b = C.setPlan(b0, { courts: 3, time: "19h", note: "" });
+  assert.deepEqual([b.courts.length, b.plan.time, b0.courts.length], [3, "19h", 1]);
+  const busy = C.place(b, 1, 0, "a");
+  assert.equal(C.setPlan(busy, { courts: 1 }).courts.length, 2);
+  assert.equal(C.setPlan(busy, { courts: 0 }).courts.length, 3); // chưa đặt -> giữ nguyên
+  const m = C.monthCells("2026-12"); // 1/12/2026 là thứ 3
+  assert.deepEqual([m.length, m[0], m[1], m.at(-1)], [32, null, "2026-12-01", "2026-12-31"]);
+  assert.equal(C.monthCells("2027-02").length, 28); // 1/2/2027 đúng thứ 2, không nhuận
+  assert.deepEqual([C.shiftMonth("2026-12", 1), C.shiftMonth("2026-01", -1)], ["2027-01", "2025-12"]);
 });
 
 test("ngày", () => {

@@ -309,6 +309,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not _is_day(day):
                     return self._send(400, {"error": "date phải dạng YYYY-MM-DD"})
                 return self._send(200, db.get_board(day))
+            if path == "/api/boards":       # lịch nhiều ngày: ?from=YYYY-MM-DD&days=7
+                day = (q.get("from") or [""])[0].strip() or db.today_vn()
+                days = (q.get("days") or ["7"])[0]
+                if not _is_day(day) or not days.isdigit() or not 1 <= int(days) <= 31:
+                    return self._send(400, {"error": "from phải dạng YYYY-MM-DD, days từ 1 tới 31"})
+                return self._send(200, {"days": db.boards_summary(day, int(days))})
             if path == "/api/pickup":
                 sid = (q.get("session") or [""])[0]
                 if sid:

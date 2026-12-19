@@ -1,8 +1,8 @@
 // Xếp sân cho host (điện thoại thứ 3, mở web).
 //   1. "Hôm nay ai tới": tick người có mặt (Dialog giống chọn người của Tiền cầu).
 //   2. Các sân: chọn bằng thanh trên hoặc vuốt trái/phải. Mỗi sân 4 ô Đỏ 1-2 / Xanh 1-2.
-//   3. Khay "Đang chờ": card từng người, xếp chờ lâu nhất trước (chưa đánh = chờ lâu nhất),
-//      rồi ít trận hơn. Chạm card → vào ô đang chọn (hoặc ô trống đầu tiên).
+//   3. Khay "Đang chờ": card từng người, đúng thứ tự máy sẽ gọi (ít trận, rồi chờ lâu —
+//      xem courts.rankWaiting). Chạm card → vào ô đang chọn (hoặc ô trống đầu tiên).
 //      Chạm người trên sân → về khay. "Tự xếp" lấy 4 người ưu tiên, chia cặp lệch Elo ít nhất.
 //   4. "Xong trận" ghi một lượt vào lịch sử ngày (không cần app đếm điểm; trận app sync lên
 //      thì backend tự ghép, không đếm đôi). Lịch sử đó nuôi số trận, giờ chờ và "Tự xếp".
@@ -147,7 +147,7 @@ function CourtCard({ court, ci, people, sel, setSel, isAdmin, onSlot, onAuto, on
 }
 
 // ---------- card người chờ (gọn, 2 cột trên điện thoại) ----------
-function WaitCard({ p, rank, onClick, disabled, now }) {
+function WaitCard({ p, rank, streak, onClick, disabled, now }) {
   const first = rank < 4;
   const drag = useDraggable({ id: `p:${p.id}`, data: { pid: p.id }, disabled });
   return (
@@ -167,7 +167,7 @@ function WaitCard({ p, rank, onClick, disabled, now }) {
           {p.name}{p.guest && " *"}
         </Typography>
         <Typography variant="caption" color="text.secondary" component="div" noWrap sx={{ fontSize: 11 }}>
-          {p.played}tr · {C.waitLabel(p, now)} · <Money sx={{ fontSize: 11, fontWeight: 500 }}>{Math.round(p.elo || 1000)}</Money>
+          {p.played}tr · {C.waitLabel(p, now)}{streak > 1 && ` · liền ${streak}`}
         </Typography>
       </Box>
       {first && <Money sx={{ position: "absolute", top: 4, right: 6, fontSize: 11, color: "primary.main" }}>#{rank + 1}</Money>}
@@ -194,6 +194,70 @@ function DragChip({ p }) {
       <RankFrame p={p} size={40} sx={{ my: -0.5 }} />
       <Typography variant="subtitle2">{p.short || p.name}</Typography>
     </Stack>
+  );
+}
+
+// ---------- lịch tháng: nhìn tổng thể, chạm một ngày là vào ngày đó ----------
+function MonthDialog({ open, onClose, day, today, infoOf, onMonth, onPick }) {
+  const [ym, setYm] = useState(day.slice(0, 7));
+  useEffect(() => { if (open) setYm(day.slice(0, 7)); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) onMonth(ym); }, [open, ym, onMonth]);
+  return (
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs" PaperProps={{ sx: { m: 1.5, width: "calc(100% - 24px)" } }}>
+      <Stack direction="row" alignItems="center" sx={{ px: 1.5, pt: 1.5, pb: 0.5 }}>
+        <IconButton onClick={() => setYm((m) => C.shiftMonth(m, -1))} aria-label="Tháng trước"><Iconify icon="solar:alt-arrow-left-bold" /></IconButton>
+        <Typography variant="h6" component="h2" sx={{ flexGrow: 1, textAlign: "center" }}>Tháng {Number(ym.slice(5))}/{ym.slice(0, 4)}</Typography>
+        <IconButton onClick={() => setYm((m) => C.shiftMonth(m, 1))} aria-label="Tháng sau"><Iconify icon="solar:alt-arrow-right-bold" /></IconButton>
+      </Stack>
+      <Box sx={{ px: 1.5, display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 0.5 }}>
+        {["T2", "T3", "T4", "T5", "T6", "T7", "CN"].map((w) => (
+          <Typography key={w} component="div" sx={{ fontSize: 11, fontWeight: 600, textAlign: "center", color: "text.disabled", py: 0.5 }}>{w}</Typography>
+        ))}
+        {C.monthCells(ym).map((date, i) => {
+          if (!date) return <Box key={`x${i}`} />;
+          const d = infoOf(date);
+          const on = date === day, isToday = date === today, past = date < today;
+          const short = !past && d.courts > 0 && d.people < d.courts * 4; // sắp tới mà chưa đủ người cho số sân đã đặt
+          return (
+            <Box key={date} component="button" type="button" onClick={() => onPick(date)} aria-current={isToday ? "date" : undefined} aria-pressed={on}
+              aria-label={`${C.dayLabel(date)}: ${d.courts ? `${d.courts} sân` : "chưa đặt sân"}, ${d.people} người`}
+              sx={(t) => ({ font: "inherit", cursor: "pointer", minWidth: 0, height: 54, p: 0, pt: 0.5, borderRadius: 1, textAlign: "center",
+                display: "flex", flexDirection: "column", alignItems: "center", opacity: past ? 0.6 : 1,
+                border: `1.5px solid ${on ? t.palette.primary.main : "transparent"}`,
+                bgcolor: d.courts ? alpha(t.palette.primary.main, 0.12) : d.people ? alpha(t.palette.grey[500], 0.12) : "transparent",
+                "&:hover": { borderColor: alpha(t.palette.primary.main, 0.5) } })}>
+              <Typography component="span" sx={{ fontSize: 13, lineHeight: 1.35, fontWeight: isToday || on ? 800 : 500, color: isToday ? "primary.main" : "text.primary" }}>{Number(date.slice(8))}</Typography>
+              {d.courts > 0 && <Typography component="span" noWrap sx={{ fontSize: 10.5, lineHeight: 1.25, fontWeight: 700, color: "primary.dark" }}>{d.courts} sân</Typography>}
+              {(d.courts > 0 || d.people > 0) && <Typography component="span" noWrap sx={{ fontSize: 10.5, lineHeight: 1.25, fontWeight: short ? 700 : 400, color: short ? "warning.dark" : "text.secondary" }}>{d.people} ng</Typography>}
+            </Box>
+          );
+        })}
+      </Box>
+      <Stack direction="row" alignItems="center" sx={{ px: 2, py: 1.5 }}>
+        <Typography variant="caption" color="text.secondary" sx={{ flexGrow: 1 }}>Số cam: còn thiếu người</Typography>
+        <Button size="small" sx={{ whiteSpace: "nowrap" }} onClick={() => onPick(today)}>Hôm nay</Button>
+        <Button size="small" color="inherit" onClick={onClose}>Đóng</Button>
+      </Stack>
+    </Dialog>
+  );
+}
+
+function PlanDialog({ open, onClose, day, plan, onSave }) {
+  const [d, setD] = useState(plan);
+  useEffect(() => { if (open) setD(plan); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
+      <DialogTitle>Sân đặt · {C.dayLabel(day)}</DialogTitle>
+      <DialogContent>
+        <SectionLabel>Số sân</SectionLabel>
+        <ToggleButtonGroup size="small" exclusive fullWidth value={d.courts} onChange={(_, v) => v != null && setD((x) => ({ ...x, courts: v }))}>
+          {[0, 1, 2, 3, 4, 5, 6].map((n) => <ToggleButton key={n} value={n} sx={{ px: 0 }} aria-label={n ? `${n} sân` : "Chưa đặt"}>{n || "–"}</ToggleButton>)}
+        </ToggleButtonGroup>
+        <TextField fullWidth label="Giờ" placeholder="vd: 19:00–21:00" value={d.time} onChange={(e) => setD((x) => ({ ...x, time: e.target.value }))} inputProps={{ maxLength: 20 }} sx={{ mt: 2 }} />
+        <TextField fullWidth label="Sân nào / ghi chú" placeholder="vd: Pooc GV, sân 3 và 4" value={d.note} onChange={(e) => setD((x) => ({ ...x, note: e.target.value }))} inputProps={{ maxLength: 60 }} sx={{ mt: 1.5 }} />
+      </DialogContent>
+      <DialogActions><Button color="inherit" onClick={onClose}>Đóng</Button><Button variant="contained" onClick={() => { onSave({ courts: d.courts, time: d.time.trim(), note: d.note.trim() }); onClose(); }}>Lưu</Button></DialogActions>
+    </Dialog>
   );
 }
 
@@ -248,7 +312,7 @@ function HistoryDialog({ open, onClose, history, nameOf, isAdmin, onWinner, onDe
 }
 
 // ---------- dialog "hôm nay ai tới" ----------
-function PresentDialog({ open, onClose, list, present, onToggle, isAdmin, onAddGuest, onLevel, onHost }) {
+function PresentDialog({ title, open, onClose, list, present, onToggle, isAdmin, onAddGuest, onLevel, onHost }) {
   const [q, setQ] = useState("");
   const [lvMenu, setLvMenu] = useState(null); // {el, p}
   const [guest, setGuest] = useState("");
@@ -281,7 +345,7 @@ function PresentDialog({ open, onClose, list, present, onToggle, isAdmin, onAddG
   };
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>Hôm nay ai tới</DialogTitle>
+      <DialogTitle>{title}</DialogTitle>
       <DialogContent>
         {isAdmin && (
           <ToggleButtonGroup size="small" exclusive fullWidth value={mode} onChange={(_, v) => v && setMode(v)} sx={{ mb: 1.5 }}>
@@ -371,6 +435,7 @@ function PresentDialog({ open, onClose, list, present, onToggle, isAdmin, onAddG
   );
 }
 
+const NO_PLAN = { courts: 0, time: "", note: "" };
 const newRoundId = () => `r-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 export default function Pickup() {
@@ -389,7 +454,18 @@ export default function Pickup() {
   const closeToast = () => setToastState((t) => ({ ...t, open: false }));
   const [saving, setSaving] = useState(false);
   const [now, setNow] = useState(Date.now());
-  const st = useRef({ rev: 0, dirty: false, timer: null, saving: false, board: null, day: null });
+  const st = useRef({ rev: 0, dirty: false, timer: null, saving: false, board: null, day: null, inflight: null, leaving: null });
+
+  // ----- lịch tháng -----
+  const today = todayVN();
+  const [cal, setCal] = useState({}); // ngày -> {people, courts, time, note}
+  const [openCal, setOpenCal] = useState(false);
+  const [openPlan, setOpenPlan] = useState(false);
+  const loadMonth = useCallback((ym) => {
+    const days = C.monthCells(ym).filter(Boolean);
+    return api.getCalendar(days[0], days.length).then((l) => setCal((c) => ({ ...c, ...Object.fromEntries(l.map((d) => [d.date, d])) }))).catch(() => {});
+  }, []);
+  useEffect(() => { loadMonth(todayVN().slice(0, 7)); }, [loadMonth]); // tải sẵn để mở ra là có số
 
   // ----- tải -----
   const seq = useRef({ sent: 0, shown: 0 }); // bỏ câu trả lời về muộn hơn bản đang hiện
@@ -413,15 +489,25 @@ export default function Pickup() {
 
   useEffect(() => {
     const s = st.current;
-    clearTimeout(s.timer); s.dirty = false; s.day = day; s.rev = 0; s.board = null;
+    clearTimeout(s.timer);
+    if (s.dirty && s.board) { // vừa sửa xong đã chuyển ngày: lưu nốt ngày cũ, đừng bỏ
+      const old = { day: s.day, rev: s.rev, board: s.board };
+      const job = Promise.resolve(s.inflight)
+        .then((r) => api.saveBoard(auth.passRef.current, old.day, r?.day === old.day ? Math.max(r.rev, old.rev) : old.rev, old.board))
+        .then((r) => { if (r.conflict) throw new Error("máy khác vừa sửa"); })
+        .catch((e) => setToast(`Chưa lưu được ngày ${C.dayLabel(old.day)}: ${e.message || e}`))
+        .finally(() => { if (s.leaving === job) s.leaving = null; });
+      s.leaving = job;
+    }
+    s.dirty = false; s.day = day; s.rev = 0; s.board = null;
     setBoard(null); setCounts(null); setSel(null); setCi(0);
-    loadAll(day);
-  }, [day, loadAll]);
+    Promise.resolve(s.leaving).then(() => { if (s.day === day) loadAll(day); });
+  }, [day, loadAll]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const a = setInterval(() => { loadBoard(st.current.day).catch(() => {}); }, POLL_BOARD);
     const b = setInterval(() => { setNow(Date.now()); loadCounts(st.current.day).catch(() => {}); }, POLL_COUNTS);
-    const onFocus = () => { setNow(Date.now()); loadAll(st.current.day); };
+    const onFocus = () => { setNow(Date.now()); if (!st.current.dirty && !st.current.saving) loadAll(st.current.day); };
     window.addEventListener("focus", onFocus);
     return () => { clearInterval(a); clearInterval(b); window.removeEventListener("focus", onFocus); };
   }, [loadBoard, loadCounts, loadAll]);
@@ -433,7 +519,9 @@ export default function Pickup() {
     s.saving = true; s.dirty = false; setSaving(true);
     const d = s.day;
     try {
-      const r = await api.saveBoard(auth.passRef.current, d, s.rev, s.board);
+      const req = api.saveBoard(auth.passRef.current, d, s.rev, s.board);
+      s.inflight = req.then((r) => (r.conflict ? null : { day: d, rev: r.rev }), () => null);
+      const r = await req;
       if (s.day !== d) return;
       if (r.conflict) {
         s.rev = r.server.rev; s.board = r.server.board; setBoard(r.server.board);
@@ -443,7 +531,7 @@ export default function Pickup() {
         if (!s.dirty) { s.board = r.board; setBoard(r.board); }
       }
     } catch (e) {
-      s.dirty = true;
+      if (s.day === d) s.dirty = true;
       setToast("Chưa lưu được: " + (e.message || e));
     } finally {
       s.saving = false; setSaving(false);
@@ -482,8 +570,8 @@ export default function Pickup() {
   const people = useMemo(() => new Map((view?.pickup || []).map((p) => [p.id, p])), [view]);
   const present = useMemo(() => new Set(board?.present || []), [board]);
   const busy = useMemo(() => (board ? C.onCourtIds(board) : new Set()), [board]);
-  const tray = useMemo(() => C.byPriority((view?.pickup || []).filter((p) => present.has(p.id) && !busy.has(p.id)), now),
-    [view, present, busy, now]);
+  // đúng thứ tự máy sẽ gọi: 4 người đầu là 4 người "Tự xếp" đưa vào sân trống
+  const tray = useMemo(() => (board && view ? C.callOrder(board, view.pickup, now, { history: view.history, salt: day }) : []), [board, view, now, day]);
   const courtIdx = board ? Math.min(ci, board.courts.length - 1) : 0;
 
   // ----- thao tác -----
@@ -508,7 +596,7 @@ export default function Pickup() {
   const onAuto = (c) => {
     if (tray.length === 0) { setToast("Không còn ai đang chờ — tick thêm người ở \"Hôm nay ai tới\"."); return; }
     tried.current[c] = new Set();
-    update((b) => C.autoFill(b, c, view.pickup, Date.now(), { history: view.history }));
+    update((b) => C.autoFill(b, c, view.pickup, Date.now(), { history: view.history, salt: day }));
     setSel(null);
   };
   // "Xếp lại": mỗi lần bấm ra một cách khác; có hoàn tác vì sân có thể đang đánh dở
@@ -523,7 +611,7 @@ export default function Pickup() {
     const old = cur.courts[c].slots;
     const avoid = (tried.current[c] ||= new Set());
     avoid.add(C.lineupKey(old));
-    const next = C.reshuffle(cur, c, view.pickup, Date.now(), { history: view.history, avoid });
+    const next = C.reshuffle(cur, c, view.pickup, Date.now(), { history: view.history, avoid, salt: day });
     const k = C.lineupKey(next.courts[c].slots);
     if (avoid.has(k)) tried.current[c] = new Set([k]); // hết cách mới -> bắt đầu vòng lại
     update(() => next);
@@ -580,7 +668,7 @@ export default function Pickup() {
     try {
       const g = await api.addGuest(auth.passRef.current, name);
       await loadCounts(day);
-      update((b) => (b.present.includes(g.id) ? b : { ...b, present: [...b.present, g.id] }));
+      update((b) => (b.present.includes(g.id) ? b : C.togglePresent(b, g.id)));
       setToast(`Đã thêm khách ${g.name} — trên band là ${g.short}`);
     } catch (e) { setToast(String(e.message || e)); }
   };
@@ -623,7 +711,14 @@ export default function Pickup() {
     setSel(null);
   };
 
-  const isToday = day === todayVN();
+  const isToday = day === today;
+  const plan = board?.plan || NO_PLAN;
+  // ngày đang mở lấy số từ bảng trên màn hình (vừa tick là đổi), ngày khác lấy từ server
+  const infoOf = (d) => (d === day && board ? { people: board.present.length, ...plan } : cal[d] || { people: 0, ...NO_PLAN });
+  const goDay = (d) => {
+    if (board) setCal((c) => ({ ...c, [day]: infoOf(day) })); // giữ số của ngày vừa rời
+    setDay(d);
+  };
   const ready = board && counts;
 
   // Điện thoại: cả màn vừa khít 1 màn hình (trừ thanh trên 60 + thanh dưới 64 + lề),
@@ -636,14 +731,15 @@ export default function Pickup() {
       {/* thanh trên: ngày + ai tới + trạng thái, 1 dòng */}
       <Card sx={{ px: 0.5, py: 0.5, flexShrink: 0 }}>
         <Stack direction="row" alignItems="center" spacing={0.25}>
-          <IconButton size="small" onClick={() => setDay((d) => C.shiftDay(d, -1))}><Iconify icon="solar:alt-arrow-left-bold" /></IconButton>
-          <Box sx={{ textAlign: "center", minWidth: 0 }} onClick={() => !isToday && setDay(todayVN())}>
+          <IconButton size="small" aria-label="Ngày trước" onClick={() => goDay(C.shiftDay(day, -1))}><Iconify icon="solar:alt-arrow-left-bold" /></IconButton>
+          <Box sx={{ textAlign: "center", minWidth: 0 }} onClick={() => !isToday && goDay(today)}>
             <Typography variant="subtitle2" noWrap sx={{ lineHeight: 1.2 }}>{C.dayLabel(day)}</Typography>
             <Typography variant="caption" noWrap sx={{ color: isToday ? "success.main" : "primary.main", fontWeight: 600, lineHeight: 1.2, display: "block", cursor: isToday ? "default" : "pointer" }}>
               {isToday ? "Hôm nay" : "Về hôm nay"}
             </Typography>
           </Box>
-          <IconButton size="small" onClick={() => setDay((d) => C.shiftDay(d, 1))}><Iconify icon="solar:alt-arrow-right-bold" /></IconButton>
+          <IconButton size="small" aria-label="Ngày sau" onClick={() => goDay(C.shiftDay(day, 1))}><Iconify icon="solar:alt-arrow-right-bold" /></IconButton>
+          <IconButton size="small" onClick={() => setOpenCal(true)} aria-label="Mở lịch tháng" sx={{ color: "primary.main" }}><Iconify icon="solar:calendar-bold-duotone" /></IconButton>
           <Box sx={{ flexGrow: 1 }} />
           {ready && (
             <Button size="small" variant={present.size ? "outlined" : "contained"} color={present.size ? "inherit" : "primary"}
@@ -655,7 +751,21 @@ export default function Pickup() {
             <Iconify icon={saving ? "solar:cloud-upload-bold" : "solar:refresh-bold"} />
           </IconButton>
         </Stack>
+        {/* sân đã đặt của riêng ngày đang xem */}
+        {board && (isAdmin || plan.courts > 0 || plan.time || plan.note) && (
+          <Box component={isAdmin ? "button" : "div"} type={isAdmin ? "button" : undefined} onClick={isAdmin ? () => setOpenPlan(true) : undefined}
+            sx={{ font: "inherit", border: 0, bgcolor: "transparent", width: 1, display: "flex", alignItems: "center", gap: 0.5, px: 1, pb: 0.25, minHeight: 26, color: "text.secondary", cursor: isAdmin ? "pointer" : "default", textAlign: "left" }}>
+            <Typography variant="caption" noWrap sx={{ minWidth: 0 }}>
+              {plan.courts || plan.time || plan.note ? [plan.courts ? `Đã đặt ${plan.courts} sân` : "", plan.time, plan.note].filter(Boolean).join(" · ") : "Ghi sân đã đặt"}
+            </Typography>
+            {isAdmin && <Iconify icon="solar:pen-bold" width={13} sx={{ flexShrink: 0 }} />}
+          </Box>
+        )}
       </Card>
+
+      <MonthDialog open={openCal} onClose={() => setOpenCal(false)} day={day} today={today} infoOf={infoOf} onMonth={loadMonth}
+        onPick={(d) => { setOpenCal(false); if (d !== day) goDay(d); }} />
+      <PlanDialog open={openPlan} onClose={() => setOpenPlan(false)} day={day} plan={plan} onSave={(p) => update((b) => C.setPlan(b, p))} />
 
       {err && (
         <Alert severity="warning">
@@ -728,7 +838,7 @@ export default function Pickup() {
                 </Card>
               ) : (
                 <Box sx={{ display: "grid", gap: 0.75, gridTemplateColumns: { xs: "repeat(2, minmax(0,1fr))", sm: "repeat(3, minmax(0,1fr))" } }}>
-                  {tray.map((p, i) => <WaitCard key={p.id} p={p} rank={i} now={now} disabled={!isAdmin} onClick={() => pick(p)} />)}
+                  {tray.map(({ p, streak }, i) => <WaitCard key={p.id} p={p} rank={i} streak={streak} now={now} disabled={!isAdmin} onClick={() => pick(p)} />)}
                 </Box>
               )}
             </Box>
@@ -739,7 +849,7 @@ export default function Pickup() {
           <HistoryDialog open={openHistory} onClose={() => setOpenHistory(false)} history={view.history} nameOf={nameOf} isAdmin={isAdmin}
             onWinner={(h, winner) => putRound({ ...asRound(h), winner })}
             onDelete={onDeleteRound} />
-          <PresentDialog open={openPresent} onClose={() => setOpenPresent(false)} list={view.pickup} present={present}
+          <PresentDialog title={isToday ? "Hôm nay ai tới" : `Ai tới · ${C.dayLabel(day)}`} open={openPresent} onClose={() => setOpenPresent(false)} list={view.pickup} present={present}
             isAdmin={isAdmin} onToggle={(id) => update((b) => C.togglePresent(b, id))} onAddGuest={onAddGuest} onLevel={onLevel} onHost={onHost} />
         </DndContext>
       )}

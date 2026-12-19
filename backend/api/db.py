@@ -418,7 +418,54 @@ def clean_board(b) -> dict:
         pid = str(x)
         if pid and pid not in pres:
             pres.append(pid)
-    return {"present": pres[:200], "courts": out_courts}
+    out = {"present": pres[:200], "courts": out_courts}
+    if "plan" in b:
+        out["plan"] = clean_plan(b["plan"])
+    if "seen" in b:      # giờ tick có mặt / bỏ tick -> web biết ai tới trễ
+        seen = b["seen"] or {}
+        if not isinstance(seen, dict) or len(seen) > 300:
+            raise ValueError("seen phải là object")
+        out["seen"] = {}
+        for pid, v in seen.items():
+            if not isinstance(v, dict):
+                raise ValueError("seen: mỗi người là {in,out}")
+            t = {k: str(v.get(k) or "") for k in ("in", "out")}
+            if any(x and _ts(x) is None for x in t.values()):
+                raise ValueError("seen: giờ phải là ISO")
+            out["seen"][str(pid)] = t
+    return out
+
+
+def clean_plan(p) -> dict:
+    """Sân đã đặt cho ngày đó (host tự nhập): số sân, giờ, ghi chú. courts 0 = chưa đặt."""
+    if p is None:
+        p = {}
+    if not isinstance(p, dict):
+        raise ValueError("plan phải là object")
+    n = p.get("courts") or 0
+    if isinstance(n, bool) or not isinstance(n, int) or not 0 <= n <= MAX_COURTS:
+        raise ValueError(f"plan.courts phải từ 0 tới {MAX_COURTS}")
+    return {"courts": n, "time": str(p.get("time") or "").strip()[:20],
+            "note": str(p.get("note") or "").strip()[:60]}
+
+
+def boards_summary(start: str, days: int) -> list[dict]:
+    """Lịch: mỗi ngày từ `start` -> số sân đã đặt, giờ, ghi chú, số người. Ngày chưa có bảng = 0."""
+    import json
+    from datetime import date, timedelta
+    d0 = date.fromisoformat(start)
+    all_days = [(d0 + timedelta(days=i)).isoformat() for i in range(days)]
+    con = connect()
+    try:
+        rows = {r["day"]: json.loads(r["data"]) for r in con.execute(
+            "SELECT day,data FROM boards WHERE day BETWEEN ? AND ?", (all_days[0], all_days[-1]))}
+    finally:
+        con.close()
+    out = []
+    for d in all_days:
+        b = rows.get(d) or {}
+        out.append({"date": d, "people": len(b.get("present") or []), **clean_plan(b.get("plan"))})
+    return out
 
 
 def get_board(day: str) -> dict:
@@ -442,8 +489,12 @@ def save_board(day: str, rev: int, board) -> tuple[bool, dict]:
     con = connect()
     try:
         con.execute("BEGIN IMMEDIATE")
-        row = con.execute("SELECT rev FROM boards WHERE day=?", (day,)).fetchone()
+        row = con.execute("SELECT rev,data FROM boards WHERE day=?", (day,)).fetchone()
         cur = row["rev"] if row else 0
+        old = json.loads(row["data"]) if row else {}
+        for k in ("plan", "seen"):           # web bản cũ không biết -> đừng làm mất
+            if k not in clean and old.get(k):
+                clean[k] = old[k]
         if int(rev) != cur:
             con.rollback()
             return False, get_board(day)

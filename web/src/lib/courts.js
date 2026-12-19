@@ -43,15 +43,65 @@ export function waitMinutes(p, nowMs = Date.now()) {
   return Math.max(0, Math.round((nowMs - t) / 60000));
 }
 
+// ---------- thứ tự ưu tiên vào sân ----------
+const MIN = 60e3;
+const REST_GAP = 5 * MIN;    // vào lại sân trong chừng này kể từ lúc rời = đánh liền, chưa nghỉ
+const USUAL_GAME = 15 * MIN; // không biết giờ bắt đầu thì coi trận dài chừng này
+const LONG_GAME = 25 * MIN;
+const REJOIN = 10 * MIN;     // bỏ tick rồi tick lại trong chừng này = bấm nhầm, không tính là mới tới
+export const LATE_GAP = 1;   // người tới trễ được đánh bù tới khi còn kém mức chung chừng này trận
+
+/** Số giả ngẫu nhiên nhưng cố định trong ngày: hoà hết thì bốc thăm, không theo ABC. */
+function lot(id, salt) {
+  let h = 2166136261;
+  for (const ch of `${salt}|${id}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  h = Math.imul(h ^ (h >>> 15), 2246822507);
+  return (h ^ (h >>> 13)) >>> 0;
+}
+
+/** Lịch sử -> [{start, end, ids}] cũ→mới. Trận ghi ở sân không có giờ bắt đầu: lấy lúc trận trước CÙNG SÂN kết thúc. */
+function timeline(history) {
+  const lastOn = new Map();
+  return history.map((h) => ({ h, end: vnTime(h.ended_at) })).filter((x) => x.end != null).sort((a, b) => a.end - b.end)
+    .map(({ h, end }) => {
+      const prev = h.court ? lastOn.get(h.court) : undefined;
+      if (h.court) lastOn.set(h.court, end);
+      const start = vnTime(h.started_at) ?? (prev != null && end - prev <= LONG_GAME ? prev : end - USUAL_GAME);
+      return { start, end, ids: [...h.team_a, ...h.team_b] };
+    });
+}
+
 /**
- * Thứ tự ưu tiên vào sân: chờ lâu nhất trước (chưa đánh = chờ vô hạn), rồi ít trận
- * hơn, rồi tên. Elo không dùng để CHỌN ai vào — chỉ để CHIA cặp cho cân.
+ * Xếp hạng người đang chờ. Trả [{p, games, streak, wait}] — ai đứng trước được gọi trước:
+ *  1. ÍT TRẬN hơn trước. `games` = số trận đã đánh, cộng thêm:
+ *     - tới trễ: tối đa LATE_GAP trận -> được đánh bù gần bằng mọi người chứ không vượt lên;
+ *     - đánh liền từ 2 trận: +1 cho mỗi trận liền từ trận thứ 2 -> nhường người đã nghỉ.
+ *  2. Bằng nhau: ai CHỜ LÂU hơn, tính từ lúc kết thúc trận gần nhất của họ. Chưa đánh thì
+ *     tính từ lúc tới; ai tới trước trận đầu tiên (kể cả lúc phông cầu) đều coi như tới cùng lúc.
+ *  3. Vẫn bằng: bốc thăm theo ngày.
+ * seen = board.seen: { id: {in, out} } giờ tick có mặt. Thiếu -> coi như có mặt từ đầu.
  */
-export function byPriority(list, nowMs = Date.now()) {
-  return list
-    .map((p) => ({ p, w: waitMinutes(p, nowMs) }))
-    .sort((a, b) => (b.w - a.w) || ((a.p.played || 0) - (b.p.played || 0)) || String(a.p.name).localeCompare(String(b.p.name), "vi"))
-    .map((x) => x.p);
+export function rankWaiting(list, nowMs = Date.now(), { history = [], seen = {}, present = null, salt = "" } = {}) {
+  const tl = timeline(history);
+  const opened = tl.length ? Math.min(...tl.map((x) => x.start)) : nowMs;
+  const inAt = (id) => Math.max(opened, vnTime(seen[id]?.in) ?? opened);
+  const before = (id, t) => tl.reduce((n, x) => n + (x.end <= t && x.ids.includes(id) ? 1 : 0), 0);
+  const crowd = present || list.map((p) => p.id);
+  return list.map((p) => {
+    const mine = tl.filter((x) => x.ids.includes(p.id));
+    const came = inAt(p.id);
+    let late = 0;
+    if (came > opened) {
+      const others = crowd.filter((id) => id !== p.id && inAt(id) < came);
+      const avg = others.length ? others.reduce((n, id) => n + before(id, came), 0) / others.length : 0;
+      late = Math.min(LATE_GAP, Math.max(0, avg - before(p.id, came)));
+    }
+    let streak = 0;
+    for (let k = mine.length - 1, next = nowMs; k >= 0 && next - mine[k].end <= REST_GAP; k--) { streak++; next = mine[k].start; }
+    const left = mine.length ? mine[mine.length - 1].end : vnTime(p.last_ended || p.last_played);
+    const since = Math.max(left ?? -Infinity, left == null || came > opened ? came : -Infinity);
+    return { p, streak, games: (p.played || 0) + late + Math.max(0, streak - 1), wait: Math.max(0, nowMs - since) };
+  }).sort((a, b) => (a.games - b.games) || (b.wait - a.wait) || (lot(a.p.id, salt) - lot(b.p.id, salt)));
 }
 
 /** id đang đứng trên bất kỳ sân nào. */
@@ -115,9 +165,10 @@ export function firstEmpty(court, pref = -1) {
 
 // ---------- tự xếp: tránh lặp người / lặp cặp ----------
 const POOL = 8;          // chỉ xét 8 người ưu tiên nhất
-const MUST = 2;          // 2 người chờ lâu nhất LUÔN được vào -> không ai bị bỏ qua 2 lần liền
+const MUST = 2;          // 2 người đầu hàng chờ LUÔN được vào -> không ai bị bỏ qua 2 lần liền
 const JUMP_COST = 5;     // giá cho mỗi suất "chen" (bỏ qua người chờ lâu hơn)
 const PLAYED_COST = 4;   // ... và cho mỗi trận người chen nhiều hơn người bị bỏ qua
+const TIRED_COST = 4;    // chọn người đang đánh liền: giá cho mỗi trận liền từ trận thứ 2
 const MET_COST = 2;      // hai người đã ở chung sân k lần -> k² × giá
 const PARTNER_COST = 10; // đã là đồng đội k lần
 const OPP_COST = 3;      // đã là đối thủ k lần
@@ -140,6 +191,25 @@ export function pairCounts(history = []) {
   };
 }
 
+/** Người có mặt, chưa ở sân nào, theo thứ tự rankWaiting. */
+export function waitingOrder(board, people, nowMs, { history = [], salt = "" } = {}) {
+  const busy = onCourtIds(board);
+  return rankWaiting(people.filter((p) => board.present.includes(p.id) && !busy.has(p.id)), nowMs,
+    { history, salt, seen: board.seen, present: board.present });
+}
+
+/**
+ * Hàng chờ để HIỂN THỊ: 4 người đầu đúng là 4 người "Tự xếp" sẽ gọi vào một sân trống
+ * (có thể khác thứ tự thuần một chút vì tránh lặp nhóm), sau đó là những người còn lại.
+ */
+export function callOrder(board, people, nowMs, opts = {}) {
+  const order = waitingOrder(board, people, nowMs, opts);
+  if (order.length <= 4) return order;
+  const ghost = { ...board, courts: [...board.courts, emptyCourt(board.courts.length)] };
+  const next = new Set(autoFill(ghost, board.courts.length, people, nowMs, opts).courts[board.courts.length].slots);
+  return [...order.filter((x) => next.has(x.p.id)), ...order.filter((x) => !next.has(x.p.id))];
+}
+
 /** Khoá của một cách xếp, không phân biệt trên/dưới hay Đỏ/Xanh. */
 export function lineupKey(slots) {
   return [pairKey(slots[0], slots[1]), pairKey(slots[2], slots[3])].sort().join(" v ");
@@ -154,15 +224,16 @@ const perms = (arr) => (arr.length <= 1 ? [arr]
 
 /**
  * Tự xếp sân ci từ khay (người có mặt, chưa ở sân nào). Hai bước tách rời:
- *  1. CHỌN ai vào: chờ lâu nhất trước; có thể đổi vài suất để khỏi lặp lại đúng nhóm cũ.
+ *  1. CHỌN ai vào: theo rankWaiting; có thể đổi vài suất để khỏi lặp lại đúng nhóm cũ.
  *     Elo không tham gia bước này.
  *  2. CHIA cặp: ít lặp đồng đội/đối thủ + lệch Elo ít nhất.
  * Sân đã có vài người thì giữ nguyên họ, chỉ lấp ô trống. Thiếu người thì lấp được bao
  * nhiêu hay bấy nhiêu. avoid = Set các lineupKey đã đưa ra (nút "Xếp lại") -> lấy cách kế tiếp.
  */
-export function autoFill(board, ci, people, nowMs = Date.now(), { history = [], avoid = null } = {}) {
-  const busy = onCourtIds(board);
-  const tray = byPriority(people.filter((p) => board.present.includes(p.id) && !busy.has(p.id)), nowMs);
+export function autoFill(board, ci, people, nowMs = Date.now(), { history = [], avoid = null, salt = "" } = {}) {
+  const ranked = waitingOrder(board, people, nowMs, { history, salt });
+  const tray = ranked.map((x) => x.p);
+  const info = new Map(ranked.map((x) => [x.p.id, x]));
   const court = board.courts[ci];
   const empties = court.slots.map((x, i) => (x ? -1 : i)).filter((i) => i >= 0);
   if (!empties.length || !tray.length) return board;
@@ -187,7 +258,8 @@ export function autoFill(board, ci, people, nowMs = Date.now(), { history = [], 
     const skipped = tray.slice(0, need).filter((p) => !pick.includes(p));
     const jumped = pick.filter((p) => tray.indexOf(p) >= need);
     let cost = JUMP_COST * jumped.length;
-    jumped.forEach((p, i) => { cost += PLAYED_COST * Math.max(0, (p.played || 0) - (skipped[i].played || 0)); });
+    jumped.forEach((p, i) => { cost += PLAYED_COST * Math.max(0, info.get(p.id).games - info.get(skipped[i].id).games); });
+    for (const p of pick) cost += TIRED_COST * Math.max(0, info.get(p.id).streak - 1);
     const ids = [...fixed, ...pick.map((p) => p.id)];
     for (const [a, b] of combos(ids, 2)) cost += MET_COST * n.met(a, b) ** 2;
     return { pick, cost };
@@ -207,8 +279,8 @@ export function autoFill(board, ci, people, nowMs = Date.now(), { history = [], 
 }
 
 /** "Xếp lại": trả 4 người về khay rồi lấy cách xếp kế tiếp chưa đưa ra. */
-export function reshuffle(board, ci, people, nowMs, { history = [], avoid = new Set() } = {}) {
-  return autoFill(clearCourt(board, ci), ci, people, nowMs, { history, avoid });
+export function reshuffle(board, ci, people, nowMs, { history = [], avoid = new Set(), salt = "" } = {}) {
+  return autoFill(clearCourt(board, ci), ci, people, nowMs, { history, avoid, salt });
 }
 
 // ---------- lịch sử lượt đấu ----------
@@ -260,6 +332,31 @@ export function addCourt(board) {
   return { ...board, courts: [...board.courts, emptyCourt(board.courts.length)] };
 }
 
+/**
+ * Ghi sân đã đặt của ngày {courts, time, note} và chỉnh số tab sân theo đó.
+ * Bớt sân thì chỉ bỏ các sân TRỐNG ở cuối, không đụng sân đang có người.
+ */
+export function setPlan(board, plan) {
+  let b = { ...board, plan };
+  if (!plan.courts) return b;
+  while (b.courts.length < plan.courts) b = addCourt(b);
+  while (b.courts.length > plan.courts && !b.courts[b.courts.length - 1].slots.some(Boolean)) b = { ...b, courts: b.courts.slice(0, -1) };
+  return b;
+}
+
+/** Các ô lịch tháng "YYYY-MM", tuần bắt đầu thứ 2; null = ô trống trước ngày 1. */
+export function monthCells(ym) {
+  const first = `${ym}-01`;
+  const lead = (new Date(first + "T00:00:00Z").getUTCDay() + 6) % 7;
+  const out = Array(lead).fill(null);
+  for (let d = first; d.slice(0, 7) === ym; d = shiftDay(d, 1)) out.push(d);
+  return out;
+}
+export function shiftMonth(ym, n) {
+  const d = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + n, 1));
+  return d.toISOString().slice(0, 7);
+}
+
 /** Xoá sân ci (người trên đó về khay). Luôn chừa ít nhất 1 sân. */
 export function removeCourt(board, ci) {
   if (board.courts.length <= 1) return board;
@@ -267,13 +364,15 @@ export function removeCourt(board, ci) {
   return { ...board, courts };
 }
 
-/** Bật/tắt có mặt. Tắt thì gỡ luôn khỏi sân. */
-export function togglePresent(board, id) {
+/** Bật/tắt có mặt, ghi giờ tới (seen). Tắt thì gỡ luôn khỏi sân. */
+export function togglePresent(board, id, nowMs = Date.now()) {
+  const at = vnIso(nowMs), old = board.seen?.[id];
   if (board.present.includes(id)) {
     const b = removeEverywhere(board, id);
-    return { ...b, present: b.present.filter((x) => x !== id) };
+    return { ...b, present: b.present.filter((x) => x !== id), seen: { ...b.seen, [id]: { in: old?.in || "", out: at } } };
   }
-  return { ...board, present: [...board.present, id] };
+  const slip = old?.out && nowMs - vnTime(old.out) <= REJOIN; // bỏ nhầm rồi tick lại -> giữ giờ tới cũ
+  return { ...board, present: [...board.present, id], seen: { ...board.seen, [id]: { in: slip ? old.in : at, out: "" } } };
 }
 
 /** "chờ 25'" / "chờ 1h05" / "chưa đánh". */

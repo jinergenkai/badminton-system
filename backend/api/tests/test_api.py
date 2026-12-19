@@ -522,6 +522,32 @@ class TestBoard(Base):
         self.assertEqual(st, 200)
         self.assertEqual(sorted(j["board"]["present"]), ["m0", "m1", "m2", "m3"])
 
+    def test_plan_and_calendar(self):
+        plan = {"courts": 2, "time": " 19:00-21:00 ", "note": "Pooc"}
+        st, j = http("POST", "/api/board", {"pass": PASS, "date": TODAY, "rev": 0, "board": self.board(plan=plan)})
+        self.assertEqual((st, j["board"]["plan"]), (200, {"courts": 2, "time": "19:00-21:00", "note": "Pooc"}))
+        # web bản cũ lưu không kèm plan -> giữ nguyên
+        st, j = http("POST", "/api/board", {"pass": PASS, "date": TODAY, "rev": 1, "board": self.board()})
+        self.assertEqual((st, j["board"]["plan"]["courts"]), (200, 2))
+        st, j = http("GET", f"/api/boards?from={YESTERDAY}&days=3")
+        self.assertEqual([(d["date"], d["courts"], d["people"], d["time"]) for d in j["days"]],
+                         [(YESTERDAY, 0, 0, ""), (TODAY, 2, 5, "19:00-21:00"), ("2026-11-24", 0, 0, "")])
+        for bad in ("from=x", "days=0", "days=99", "days=abc", "from=2026-02-31"):
+            self.assertEqual(http("GET", "/api/boards?" + bad)[0], 400, bad)
+        for bad in (9, -1, "2", 1.5, True):
+            self.assertEqual(http("POST", "/api/board", {"pass": PASS, "date": TODAY, "rev": 2,
+                                                         "board": self.board(plan={"courts": bad})})[0], 400, bad)
+
+    def test_seen_times(self):
+        seen = {"m0": {"in": TODAY + "T19:00:00", "out": ""}, "m9": {"in": "", "out": TODAY + "T20:00:00"}}
+        st, j = http("POST", "/api/board", {"pass": PASS, "date": TODAY, "rev": 0, "board": self.board(seen=seen)})
+        self.assertEqual((st, j["board"]["seen"]), (200, seen))
+        j = http("POST", "/api/board", {"pass": PASS, "date": TODAY, "rev": 1, "board": self.board()})[1]
+        self.assertEqual(j["board"]["seen"], seen)          # bản cũ lưu không kèm -> giữ
+        for bad in ([1], {"m0": 1}, {"m0": {"in": "hôm qua"}}):
+            self.assertEqual(http("POST", "/api/board", {"pass": PASS, "date": TODAY, "rev": 2,
+                                                         "board": self.board(seen=bad)})[0], 400, bad)
+
     def test_last_ended_for_wait_time(self):
         http("POST", "/api/sync/matches", {"matches": [match("t1", ["m0", "m1"], ["m2", "m3"], 21, 10, TODAY, "18:00")]})
         by = {p["id"]: p for p in http("GET", "/api/pickup?date=" + TODAY)[1]["pickup"]}

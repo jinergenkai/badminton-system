@@ -78,6 +78,8 @@ export const api = {
     if (!API_BASE) return Promise.reject(new Error("cần VITE_API_BASE"));
     return jget(`${API_BASE}/api/board?date=${encodeURIComponent(day)}`);
   },
+  // Lịch: [{ date, people, courts, time, note }] cho `days` ngày từ `from`.
+  getCalendar: (from, days = 7) => (API_BASE ? jget(`${API_BASE}/api/boards?from=${from}&days=${days}`).then((j) => j.days || []) : Promise.reject(new Error("cần VITE_API_BASE"))),
   // Lưu với rev đang cầm. Trả { ok:true, ...bản mới } hoặc { conflict:true, server } khi
   // máy khác vừa lưu (409) — KHÔNG ném lỗi, để trang tự lấy bản server.
   async saveBoard(pass, day, rev, board) {
