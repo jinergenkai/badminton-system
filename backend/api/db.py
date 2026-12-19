@@ -125,6 +125,11 @@ def upsert_player(con: sqlite3.Connection, p: dict) -> str:
                 " phone_id=COALESCE(NULLIF(?,''),phone_id), updated_at=datetime('now') WHERE id=?",
                 (name, short, avatar, phone_id, pid),
             )
+        # khách được thêm vào sổ tiền (nút "Lấy người từ Xếp sân", giữ nguyên id) -> thành viên:
+        # bỏ nhãn khách, dấu * trên tên ngắn, và hiện lại nếu từng bị ẩn
+        if source == "billbook":
+            con.execute("UPDATE players SET source='billbook', active=1, short=RTRIM(short, ?)"
+                        " WHERE id=? AND source=?", (GUEST_MARK, pid, GUEST_SOURCE))
     return pid
 
 

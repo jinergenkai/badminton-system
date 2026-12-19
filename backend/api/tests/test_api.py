@@ -495,6 +495,19 @@ class TestBoard(Base):
         self.assertEqual(by["m4"]["last_ended"], "")
 
 
+class TestGuestBecomesMember(Base):
+    def test_same_id_in_billbook(self):
+        g = http("POST", "/api/guests", {"pass": PASS, "name": "Tuấn"})[1]["player"]
+        before = list(FakeVercel.members)
+        FakeVercel.members = before + [{"id": g["id"], "name": "Tuấn", "av": ""}]
+        try:
+            app.reseed_from_billbook()
+        finally:
+            FakeVercel.members = before
+        p = next(x for x in http("GET", "/api/roster")[1]["players"] if x["id"] == g["id"])
+        self.assertEqual((p["guest"], p["short"], p["active"]), (False, "Tuấn", 1))
+
+
 class TestRounds(Base):
     """Lượt đấu ghi từ tab Xếp sân + ghép với trận app đếm điểm."""
     def setUp(self):

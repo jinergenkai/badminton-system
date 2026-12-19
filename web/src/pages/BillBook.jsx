@@ -8,6 +8,9 @@ import {
 import { alpha } from "@mui/material/styles";
 import * as M from "../lib/model.js";
 import { useBook } from "../lib/useBook.js";
+import { api, API_BASE, todayVN } from "../lib/api.js";
+import { billDate, billDay, courtPeople } from "../lib/attendance.js";
+import { shiftDay } from "../lib/courts.js";
 import { exportBillImage, exportBoardImage, exportPersonImage } from "../lib/billimage.js";
 import { Iconify } from "../components/iconify/index.jsx";
 import { Label } from "../components/label/index.jsx";
@@ -618,6 +621,31 @@ function SessionDialog({ B, book, draft, onClose, setToast }) {
     setD((cur) => ({ ...cur, parts: [...cur.parts, { mid: m.id, weight: 1 }] }));
     setNewMem("");
   };
+  // Lấy người từ tab Xếp sân: chỉ THÊM vào danh sách đang chọn, không bỏ ai, không tự lưu.
+  const [court, setCourt] = useState({ busy: false, msg: "", missing: [] });
+  const courtDay = billDay(d.date, todayVN());
+  const fromCourt = async () => {
+    setCourt({ busy: true, msg: "", missing: [] });
+    const load = async (day) => ({ day, ...courtPeople(...await Promise.all([api.getPickupDay(day), api.getBoard(day).then((j) => j.board)]), book) });
+    try {
+      let r = await load(courtDay || todayVN());
+      // chưa gõ ngày mà đã qua 0h -> buổi vừa đánh là hôm qua
+      if (!courtDay && !r.ids.length && !r.missing.length) r = await load(shiftDay(r.day, -1));
+      const label = billDate(r.day);
+      if (!r.ids.length && !r.missing.length) { setCourt({ busy: false, msg: `Xếp sân không có ai ${courtDay ? `ngày ${label}` : "hôm nay và hôm qua"}.`, missing: [] }); return; }
+      setD((cur) => {
+        const have = new Set(cur.parts.map((p) => p.mid));
+        return { ...cur, date: cur.date.trim() ? cur.date : label, parts: [...cur.parts, ...r.ids.filter((x) => !have.has(x)).map((mid) => ({ mid, weight: 1 }))] };
+      });
+      setCourt({ busy: false, msg: `Xếp sân ngày ${label} có ${r.ids.length + r.missing.length} người. Xem lại danh sách rồi lưu.`, missing: r.missing });
+    } catch (e) { setCourt({ busy: false, msg: `Không lấy được từ Xếp sân: ${e.message || e}`, missing: [] }); }
+  };
+  // khách -> thành viên sổ, GIỮ nguyên id để trận và tiền vẫn là một người
+  const addCourtGuest = (g) => {
+    B.mutate((bk) => { if (!bk.members.some((m) => m.id === g.id)) bk.members.push({ id: g.id, name: g.name, av: "" }); }, `Thêm thành viên: ${g.name} (từ Xếp sân)`);
+    setD((cur) => (cur.parts.some((p) => p.mid === g.id) ? cur : { ...cur, parts: [...cur.parts, { mid: g.id, weight: 1 }] }));
+    setCourt((c) => ({ ...c, missing: c.missing.filter((x) => x.id !== g.id) }));
+  };
   const save = () => {
     if (!d.parts.length) { alert("Chọn ít nhất 1 người chơi."); return; }
     if (M.sWeight(d) <= 0) { alert("Tổng hệ số đang bằng 0 — không chia được tiền."); return; }
@@ -666,6 +694,20 @@ function SessionDialog({ B, book, draft, onClose, setToast }) {
             <ToggleButton value="recent" sx={{ px: 1, py: 0.1, fontSize: 12, whiteSpace: "nowrap" }}>Gần đây</ToggleButton>
             <ToggleButton value="count" sx={{ px: 1, py: 0.1, fontSize: 12, whiteSpace: "nowrap" }}>Nhiều buổi</ToggleButton>
           </ToggleButtonGroup>}>{meal ? "Ai đi ăn" : "Người chơi"} · {d.parts.length} đã chọn</SectionLabel>
+        {!meal && API_BASE && (
+          <Box sx={{ mb: 1 }}>
+            <Button fullWidth size="small" variant="outlined" onClick={fromCourt} disabled={court.busy} startIcon={<Iconify icon="solar:users-group-rounded-bold-duotone" />}>
+              Lấy người từ Xếp sân{courtDay ? ` · ${billDate(courtDay)}` : ""}
+            </Button>
+            {court.msg && <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>{court.msg}</Typography>}
+            {court.missing.length > 0 && (
+              <Stack direction="row" flexWrap="wrap" alignItems="center" gap={0.75} sx={{ mt: 0.5 }}>
+                <Typography variant="caption">Khách chưa có trong sổ:</Typography>
+                {court.missing.map((g) => <Button key={g.id} size="small" variant="outlined" color="warning" onClick={() => addCourtGuest(g)}>+ {g.name}</Button>)}
+              </Stack>
+            )}
+          </Box>
+        )}
         <TextField size="small" fullWidth placeholder="Tìm tên…" value={q} onChange={(e) => setQ(e.target.value)} sx={{ mb: 1 }}
           InputProps={{ startAdornment: <InputAdornment position="start"><Iconify icon="solar:magnifer-linear" width={18} sx={{ color: "text.disabled" }} /></InputAdornment> }} />
         <Paper variant="outlined" sx={{ maxHeight: 320, overflow: "auto", borderRadius: 1.5 }}>

@@ -31,6 +31,10 @@ import { api, API_BASE, todayVN } from "../lib/api.js";
 import * as C from "../lib/courts.js";
 import { useAuth } from "../lib/auth.jsx";
 import { useRoundQueue } from "../lib/rounds.js";
+import { attendance, pickList } from "../lib/attendance.js";
+import { loadBookRO } from "../lib/bookRO.js";
+import { rankOf } from "../lib/ranks.js";
+import { norm } from "../lib/model.js";
 import { LEVELS, levelOf } from "../lib/levels.js";
 import RankFrame from "../components/rank/RankFrame.jsx";
 import { Iconify } from "../components/iconify/index.jsx";
@@ -249,12 +253,27 @@ function PresentDialog({ open, onClose, list, present, onToggle, isAdmin, onAddG
   const [lvMenu, setLvMenu] = useState(null); // {el, p}
   const [guest, setGuest] = useState("");
   const [busy, setBusy] = useState(false);
+  const [order, setOrder] = useState("recent"); // recent = chơi gần nhất · count = nhiều buổi nhất
+  const [mode, setMode] = useState("who");      // who = tick có mặt · level = đặt trình hàng loạt
+  const [more, setMore] = useState(false);
+  const [att, setAtt] = useState(null);         // sổ tiền: ai hay chơi (null = chưa có -> hiện hết)
+  const [pinned, setPinned] = useState(present); // chốt lúc mở: tick xong hàng không nhảy chỗ dưới ngón tay
+  const [lvBusy, setLvBusy] = useState("");
+  useEffect(() => {
+    if (!open) return;
+    setPinned(new Set(present)); setQ(""); setMore(false); setMode("who");
+    loadBookRO().then((b) => setAtt(b?.sessions.length ? attendance(b) : null));
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { main, rest } = useMemo(() => pickList(list, att, order, pinned), [list, att, order, pinned]);
   const shown = useMemo(() => {
-    const k = q.trim().toLowerCase();
-    const arr = list.filter((p) => !k || (p.name || "").toLowerCase().includes(k) || (p.short || "").toLowerCase().includes(k));
-    // người đã tick lên đầu; còn lại ai đánh nhiều hôm nay / tên
-    return arr.sort((a, b) => (present.has(b.id) - present.has(a.id)) || String(a.name).localeCompare(String(b.name), "vi"));
-  }, [list, present, q]);
+    const k = norm(q.trim()); // tìm thì tìm trong tất cả, gõ không dấu cũng ra
+    if (k) return [...main, ...rest].filter((p) => norm(p.name).includes(k) || norm(p.short).includes(k));
+    // khách vừa thêm / người vừa tick trong phần gấp vẫn phải thấy
+    return more ? [...main, ...rest] : [...main, ...rest.filter((p) => present.has(p.id))];
+  }, [main, rest, more, q, present]);
+  const nHidden = q.trim() ? 0 : rest.filter((p) => !present.has(p.id)).length;
+  const nNoLevel = main.filter((p) => !p.level).length;
+  const quickLevel = async (p, key) => { if (lvBusy) return; setLvBusy(p.id); try { await onLevel(p, p.level === key ? "" : key); } finally { setLvBusy(""); } };
   const add = async () => {
     const n = guest.trim();
     if (!n || busy) return;
@@ -265,25 +284,49 @@ function PresentDialog({ open, onClose, list, present, onToggle, isAdmin, onAddG
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle>Hôm nay ai tới</DialogTitle>
       <DialogContent>
-        <SectionLabel>Người chơi · {present.size} đã chọn</SectionLabel>
+        {isAdmin && (
+          <ToggleButtonGroup size="small" exclusive fullWidth value={mode} onChange={(_, v) => v && setMode(v)} sx={{ mb: 1.5 }}>
+            <ToggleButton value="who">Ai tới</ToggleButton>
+            <ToggleButton value="level">Đặt trình{nNoLevel > 0 && ` (${nNoLevel})`}</ToggleButton>
+          </ToggleButtonGroup>
+        )}
+        <SectionLabel right={att && (
+          <ToggleButtonGroup size="small" exclusive value={order} onChange={(_, v) => v && setOrder(v)} sx={{ p: 0.3, gap: 0.3 }}>
+            <ToggleButton value="recent" sx={{ px: 1, py: 0.1, fontSize: 12, whiteSpace: "nowrap" }}>Gần đây</ToggleButton>
+            <ToggleButton value="count" sx={{ px: 1, py: 0.1, fontSize: 12, whiteSpace: "nowrap" }}>Nhiều buổi</ToggleButton>
+          </ToggleButtonGroup>)}>{mode === "level" ? "Trình" : `${present.size} đã chọn`}</SectionLabel>
         <TextField size="small" fullWidth placeholder="Tìm tên…" value={q} onChange={(e) => setQ(e.target.value)} sx={{ mb: 1 }}
           InputProps={{ startAdornment: <InputAdornment position="start"><Iconify icon="solar:magnifer-linear" width={18} sx={{ color: "text.disabled" }} /></InputAdornment> }} />
         <Paper variant="outlined" sx={{ maxHeight: 360, overflow: "auto", borderRadius: 1.5 }}>
           <List dense disablePadding>
             {shown.map((p) => {
               const on = present.has(p.id);
+              const info = `${att?.get(p.id) ? `${att.get(p.id).n} buổi · ` : ""}${mode === "level" ? `${rankOf(p.elo).label} ` : ""}${Math.round(p.elo || 1000)}`;
+              const name = <Box component="span" sx={{ display: "inline-flex", alignItems: "center" }}>{p.name}{p.guest && <GuestTag />}</Box>;
+              if (mode === "level") return (
+                <ListItem key={p.id} divider sx={{ flexWrap: "wrap", opacity: lvBusy === p.id ? 0.5 : 1 }}>
+                  <ListItemAvatar sx={{ minWidth: 46 }}><RankFrame p={p} size={38} sx={{ my: -0.5 }} /></ListItemAvatar>
+                  <ListItemText primary={name} secondary={info} secondaryTypographyProps={{ noWrap: true }} />
+                  <Box sx={{ width: 1, display: "grid", gridTemplateColumns: "1.35fr 0.9fr 1.35fr 0.7fr 0.9fr 0.9fr", gap: 0.4, pb: 0.5 }}>
+                    {LEVELS.map((l) => (
+                      <Button key={l.key} size="small" color={p.level === l.key ? "primary" : "inherit"} variant={p.level === l.key ? "contained" : "outlined"}
+                        onClick={() => quickLevel(p, l.key)} aria-label={`${p.name}: ${l.label}`} aria-pressed={p.level === l.key} title={`${l.label} · bắt đầu ${l.elo}`}
+                        sx={{ minWidth: 0, px: 0, fontSize: 10.5, letterSpacing: "-0.02em", whiteSpace: "nowrap" }}>{l.key === "tb" ? "TB" : l.label}</Button>
+                    ))}
+                  </Box>
+                </ListItem>
+              );
               return (
                 <ListItem key={p.id} divider sx={{ bgcolor: (t) => (on ? alpha(t.palette.primary.main, 0.05) : undefined) }}>
                   <Checkbox edge="start" checked={on} disabled={!isAdmin} onChange={() => onToggle(p.id)} />
                   <ListItemAvatar sx={{ minWidth: 46 }}><RankFrame p={p} size={38} sx={{ my: -0.5 }} /></ListItemAvatar>
                   <ListItemText onClick={() => isAdmin && onToggle(p.id)} sx={{ cursor: isAdmin ? "pointer" : "default" }}
-                    primary={<Box component="span" sx={{ display: "inline-flex", alignItems: "center" }}>{p.name}{p.guest && <GuestTag />}</Box>}
-                    secondary={`${p.played} trận hôm nay · ${Math.round(p.elo || 1000)}`} secondaryTypographyProps={{ noWrap: true }} />
+                    primary={name} secondary={info} secondaryTypographyProps={{ noWrap: true }} />
                   {(isAdmin || p.level) && (
                     <Label role={isAdmin ? "button" : undefined} color={p.level ? "primary" : "default"} variant={p.level ? "soft" : "outlined"}
                       onClick={isAdmin ? (e) => setLvMenu({ el: e.currentTarget, p }) : undefined}
                       sx={{ flexShrink: 0, cursor: isAdmin ? "pointer" : "default", border: p.level ? undefined : "1px dashed", font: "inherit", fontSize: 11 }}>
-                      {levelOf(p.level)?.label || "Trình?"}
+                      {levelOf(p.level)?.label || "Đặt trình"}
                     </Label>
                   )}
                 </ListItem>
@@ -292,7 +335,12 @@ function PresentDialog({ open, onClose, list, present, onToggle, isAdmin, onAddG
             {shown.length === 0 && <Box sx={{ py: 3, textAlign: "center" }}><Typography variant="body2" color="text.secondary">Không tìm thấy ai.</Typography></Box>}
           </List>
         </Paper>
-        {isAdmin && (
+        {(nHidden > 0 || more) && !q.trim() && (
+          <Button size="small" color="inherit" sx={{ mt: 0.5, color: "text.secondary" }} onClick={() => setMore((v) => !v)}>
+            {more ? "Thu gọn" : `Hiện ${nHidden} người lâu không chơi`}
+          </Button>
+        )}
+        {isAdmin && mode === "who" && (
           <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
             <TextField fullWidth placeholder="Thêm khách vãng lai" value={guest} onChange={(e) => setGuest(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && add()} inputProps={{ maxLength: 60 }}
@@ -301,13 +349,14 @@ function PresentDialog({ open, onClose, list, present, onToggle, isAdmin, onAddG
           </Stack>
         )}
         <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
-          Thành viên thêm ở Tiền cầu. Khách có dấu * trên band. Trình độ = Elo khởi điểm
-          (Newbie 800 → Giỏi 1200); 10 trận đầu Elo thay đổi nhanh hơn.
+          {mode === "level"
+            ? "Trình là hạng và Elo lúc bắt đầu, theo đánh giá của bạn. Đánh trận có tỉ số thì hạng tự lên xuống từ mức này. Chạm lại để bỏ đặt."
+            : "Thành viên thêm ở Tiền cầu. Khách có dấu * trên band."}
         </Typography>
         <Menu anchorEl={lvMenu?.el} open={!!lvMenu} onClose={() => setLvMenu(null)}>
           {LEVELS.map((l) => (
             <MenuItem key={l.key} selected={lvMenu?.p.level === l.key} onClick={() => { onLevel(lvMenu.p, l.key); setLvMenu(null); }}>
-              <ListItemText primary={l.label} secondary={`bắt đầu ${l.elo}`} />
+              <ListItemText primary={l.label} secondary={`hạng ${rankOf(l.elo).label} · ${l.elo}`} />
             </MenuItem>
           ))}
           <MenuItem onClick={() => { onLevel(lvMenu.p, ""); setLvMenu(null); }}><ListItemText primary="Chưa đặt" secondary="như Trung bình (1000)" /></MenuItem>
