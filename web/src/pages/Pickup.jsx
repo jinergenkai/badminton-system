@@ -371,6 +371,8 @@ function PresentDialog({ open, onClose, list, present, onToggle, isAdmin, onAddG
   );
 }
 
+const newRoundId = () => `r-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
 export default function Pickup() {
   const auth = useAuth();
   const isAdmin = auth.isAdmin;
@@ -530,7 +532,7 @@ export default function Pickup() {
   };
   const onDone = (c) => {
     const cur = st.current.board;
-    const r = C.makeRound(cur, c, day, `r-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
+    const r = C.makeRound(cur, c, day, newRoundId());
     if (!r) return;
     const slots = cur.courts[c].slots;
     putRound(r);
@@ -544,6 +546,12 @@ export default function Pickup() {
   };
   // dòng lịch sử -> bản ghi gửi lên server (bỏ các trường chỉ để hiển thị)
   const asRound = (h) => ({ id: h.round_id, day, court: h.court, team_a: h.team_a, team_b: h.team_b, ended_at: h.ended_at, winner: h.winner });
+  const onDeleteRound = (h) => {
+    const r = asRound(h);
+    putRound({ ...r, deleted: true });
+    // id đã xoá thì server không cho sống lại -> hoàn tác = ghi lại y nguyên (giờ, người thắng) với id mới
+    setToast(`Đã xoá trận ${String(h.ended_at).slice(11, 16)}`, { undo: () => putRound({ ...r, id: newRoundId() }) });
+  };
   const nameOf = (id) => { const p = people.get(id); return p ? p.short || p.name : counts?.names?.[id] || id; };
   // Đặt trình: nút đổi NGAY, gửi nền lần lượt; gửi hết loạt mới tải lại Elo một lần.
   const lvQueue = useRef({ n: 0, tail: Promise.resolve() });
@@ -730,7 +738,7 @@ export default function Pickup() {
 
           <HistoryDialog open={openHistory} onClose={() => setOpenHistory(false)} history={view.history} nameOf={nameOf} isAdmin={isAdmin}
             onWinner={(h, winner) => putRound({ ...asRound(h), winner })}
-            onDelete={(h) => { putRound({ ...asRound(h), deleted: true }); }} />
+            onDelete={onDeleteRound} />
           <PresentDialog open={openPresent} onClose={() => setOpenPresent(false)} list={view.pickup} present={present}
             isAdmin={isAdmin} onToggle={(id) => update((b) => C.togglePresent(b, id))} onAddGuest={onAddGuest} onLevel={onLevel} onHost={onHost} />
         </DndContext>
