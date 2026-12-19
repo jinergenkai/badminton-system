@@ -213,6 +213,31 @@ def push_roster_mirror() -> bool:
         return False
 
 
+_mirror = {"lock": threading.Lock(), "running": False, "again": False}
+
+
+def push_roster_mirror_bg() -> None:
+    """Đẩy mirror ở luồng nền để request của host trả về ngay (đẩy lên Vercel mất vài giây).
+    Đang đẩy mà có thay đổi nữa thì gộp: xong lượt này đẩy thêm đúng một lượt."""
+    def run():
+        while True:
+            try:
+                push_roster_mirror()
+            except Exception as e:  # noqa: BLE001
+                print(f"[roster-mirror] cảnh báo: {e}", flush=True)
+            with _mirror["lock"]:
+                if not _mirror["again"]:
+                    _mirror["running"] = False
+                    return
+                _mirror["again"] = False
+    with _mirror["lock"]:
+        if _mirror["running"]:
+            _mirror["again"] = True
+            return
+        _mirror["running"] = True
+    threading.Thread(target=run, daemon=True).start()
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -378,7 +403,7 @@ class Handler(BaseHTTPRequestHandler):
                 con.close()
             if not ok:
                 return self._send(404, {"error": "không có người này"})
-            push_roster_mirror()
+            push_roster_mirror_bg()
             return self._send(200, {"ok": True})
         # Trình độ (Elo khởi điểm): web đặt, mật khẩu quản trị. Tính lại Elo + đẩy mirror.
         if path == "/api/players/level":
@@ -398,7 +423,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": str(e)})
             if not ok:
                 return self._send(404, {"error": "không có người này"})
-            push_roster_mirror()
+            push_roster_mirror_bg()
             return self._send(200, {"ok": True})
         # Khách vãng lai: tạo/ẩn từ web, gate bằng mật khẩu quản trị như trên.
         if path in ("/api/guests", "/api/guests/hide"):
@@ -426,7 +451,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": str(e)})
             except Exception as e:  # noqa: BLE001
                 return self._send(500, {"error": str(e)})
-            push_roster_mirror()
+            push_roster_mirror_bg()
             return self._send(200, out)
         if not self._may_write():
             return self._send(401, {"error": "cần Authorization: Bearer <API_TOKEN>"})
@@ -442,7 +467,7 @@ class Handler(BaseHTTPRequestHandler):
                     con.commit()
                 finally:
                     con.close()
-                push_roster_mirror()
+                push_roster_mirror_bg()
                 return self._send(200, {"ok": True, "ids": ids})
 
             if path == "/api/sync/matches":

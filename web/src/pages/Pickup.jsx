@@ -256,24 +256,23 @@ function PresentDialog({ open, onClose, list, present, onToggle, isAdmin, onAddG
   const [order, setOrder] = useState("recent"); // recent = chơi gần nhất · count = nhiều buổi nhất
   const [mode, setMode] = useState("who");      // who = tick có mặt · level = đặt trình hàng loạt
   const [more, setMore] = useState(false);
-  const [att, setAtt] = useState(null);         // sổ tiền: ai hay chơi (null = chưa có -> hiện hết)
+  const [att, setAtt] = useState(undefined);    // sổ tiền: ai hay chơi (undefined = đang tải · null = không đọc được -> hiện hết)
   const [pinned, setPinned] = useState(present); // chốt lúc mở: tick xong hàng không nhảy chỗ dưới ngón tay
-  const [lvBusy, setLvBusy] = useState("");
   useEffect(() => {
     if (!open) return;
     setPinned(new Set(present)); setQ(""); setMore(false); setMode("who");
-    loadBookRO().then((b) => setAtt(b?.sessions.length ? attendance(b) : null));
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { main, rest } = useMemo(() => pickList(list, att, order, pinned), [list, att, order, pinned]);
+  // tải sẵn từ lúc vào tab, mở lại thì làm mới ngầm (vẫn dùng bản đang có, không nháy)
+  useEffect(() => { loadBookRO().then((b) => setAtt(b?.sessions.length ? attendance(b) : null)); }, [open]);
+  const { main, rest, off } = useMemo(() => pickList(list, att, order, pinned), [list, att, order, pinned]);
   const shown = useMemo(() => {
     const k = norm(q.trim()); // tìm thì tìm trong tất cả, gõ không dấu cũng ra
-    if (k) return [...main, ...rest].filter((p) => norm(p.name).includes(k) || norm(p.short).includes(k));
+    if (k) return [...main, ...rest, ...off].filter((p) => norm(p.name).includes(k) || norm(p.short).includes(k));
     // khách vừa thêm / người vừa tick trong phần gấp vẫn phải thấy
-    return more ? [...main, ...rest] : [...main, ...rest.filter((p) => present.has(p.id))];
-  }, [main, rest, more, q, present]);
+    return [...main, ...(more ? rest : rest.filter((p) => present.has(p.id))), ...off.filter((p) => present.has(p.id))];
+  }, [main, rest, off, more, q, present]);
   const nHidden = q.trim() ? 0 : rest.filter((p) => !present.has(p.id)).length;
   const nNoLevel = main.filter((p) => !p.level).length;
-  const quickLevel = async (p, key) => { if (lvBusy) return; setLvBusy(p.id); try { await onLevel(p, p.level === key ? "" : key); } finally { setLvBusy(""); } };
   const add = async () => {
     const n = guest.trim();
     if (!n || busy) return;
@@ -299,18 +298,19 @@ function PresentDialog({ open, onClose, list, present, onToggle, isAdmin, onAddG
           InputProps={{ startAdornment: <InputAdornment position="start"><Iconify icon="solar:magnifer-linear" width={18} sx={{ color: "text.disabled" }} /></InputAdornment> }} />
         <Paper variant="outlined" sx={{ maxHeight: 360, overflow: "auto", borderRadius: 1.5 }}>
           <List dense disablePadding>
-            {shown.map((p) => {
+            {att === undefined && <Box sx={{ display: "grid", placeItems: "center", py: 5 }}><CircularProgress size={28} /></Box>}
+            {att !== undefined && shown.map((p) => {
               const on = present.has(p.id);
               const info = `${att?.get(p.id) ? `${att.get(p.id).n} buổi · ` : ""}${mode === "level" ? `${rankOf(p.elo).label} ` : ""}${Math.round(p.elo || 1000)}`;
-              const name = <Box component="span" sx={{ display: "inline-flex", alignItems: "center" }}>{p.name}{p.guest && <GuestTag />}</Box>;
+              const name = <Box component="span" sx={{ display: "inline-flex", alignItems: "center" }}>{p.name}{p.guest && <GuestTag />}{att?.get(p.id)?.off && <Typography component="span" variant="caption" color="text.disabled" sx={{ ml: 0.5 }}>· đã ẩn</Typography>}</Box>;
               if (mode === "level") return (
-                <ListItem key={p.id} divider sx={{ flexWrap: "wrap", opacity: lvBusy === p.id ? 0.5 : 1 }}>
+                <ListItem key={p.id} divider sx={{ flexWrap: "wrap" }}>
                   <ListItemAvatar sx={{ minWidth: 46 }}><RankFrame p={p} size={38} sx={{ my: -0.5 }} /></ListItemAvatar>
                   <ListItemText primary={name} secondary={info} secondaryTypographyProps={{ noWrap: true }} />
                   <Box sx={{ width: 1, display: "grid", gridTemplateColumns: "1.35fr 0.9fr 1.35fr 0.7fr 0.9fr 0.9fr", gap: 0.4, pb: 0.5 }}>
                     {LEVELS.map((l) => (
                       <Button key={l.key} size="small" color={p.level === l.key ? "primary" : "inherit"} variant={p.level === l.key ? "contained" : "outlined"}
-                        onClick={() => quickLevel(p, l.key)} aria-label={`${p.name}: ${l.label}`} aria-pressed={p.level === l.key} title={`${l.label} · bắt đầu ${l.elo}`}
+                        onClick={() => onLevel(p, p.level === l.key ? "" : l.key)} aria-label={`${p.name}: ${l.label}`} aria-pressed={p.level === l.key} title={`${l.label} · bắt đầu ${l.elo}`}
                         sx={{ minWidth: 0, px: 0, fontSize: 10.5, letterSpacing: "-0.02em", whiteSpace: "nowrap" }}>{l.key === "tb" ? "TB" : l.label}</Button>
                     ))}
                   </Box>
@@ -332,7 +332,7 @@ function PresentDialog({ open, onClose, list, present, onToggle, isAdmin, onAddG
                 </ListItem>
               );
             })}
-            {shown.length === 0 && <Box sx={{ py: 3, textAlign: "center" }}><Typography variant="body2" color="text.secondary">Không tìm thấy ai.</Typography></Box>}
+            {att !== undefined && shown.length === 0 && <Box sx={{ py: 3, textAlign: "center" }}><Typography variant="body2" color="text.secondary">Không tìm thấy ai.</Typography></Box>}
           </List>
         </Paper>
         {(nHidden > 0 || more) && !q.trim() && (
@@ -471,7 +471,12 @@ export default function Pickup() {
   });
 
   // ----- dữ liệu dẫn xuất -----
-  const view = useMemo(() => (counts ? C.mergeRounds(counts, pending.filter((r) => r.day === day)) : null), [counts, pending, day]);
+  const [levels, setLevels] = useState({}); // id -> trình vừa chạm, server chưa xác nhận
+  const view = useMemo(() => {
+    if (!counts) return null;
+    const v = C.mergeRounds(counts, pending.filter((r) => r.day === day));
+    return { ...v, pickup: v.pickup.map((p) => (p.id in levels ? { ...p, level: levels[p.id] } : p)) };
+  }, [counts, pending, day, levels]);
   const people = useMemo(() => new Map((view?.pickup || []).map((p) => [p.id, p])), [view]);
   const present = useMemo(() => new Set(board?.present || []), [board]);
   const busy = useMemo(() => (board ? C.onCourtIds(board) : new Set()), [board]);
@@ -540,12 +545,21 @@ export default function Pickup() {
   // dòng lịch sử -> bản ghi gửi lên server (bỏ các trường chỉ để hiển thị)
   const asRound = (h) => ({ id: h.round_id, day, court: h.court, team_a: h.team_a, team_b: h.team_b, ended_at: h.ended_at, winner: h.winner });
   const nameOf = (id) => { const p = people.get(id); return p ? p.short || p.name : counts?.names?.[id] || id; };
-  const onLevel = async (p, level) => {
-    try {
-      await api.setLevel(auth.passRef.current, p.id, level);
-      await loadCounts(st.current.day);
-      setToast(`${p.name}: ${levelOf(level)?.label || "chưa đặt trình"} — Elo đã tính lại`);
-    } catch (e) { setToast(String(e.message || e)); }
+  // Đặt trình: nút đổi NGAY, gửi nền lần lượt; gửi hết loạt mới tải lại Elo một lần.
+  const lvQueue = useRef({ n: 0, tail: Promise.resolve() });
+  const onLevel = (p, level) => {
+    const Q = lvQueue.current;
+    Q.n += 1;
+    setLevels((m) => ({ ...m, [p.id]: level }));
+    Q.tail = Q.tail.then(async () => {
+      let err = null;
+      try { await api.setLevel(auth.passRef.current, p.id, level); } catch (e) { err = e; }
+      Q.n -= 1;
+      if (err) setToast(`Chưa đặt được trình cho ${p.name}: ${err.message || err}`);
+      if (Q.n > 0) return;
+      await loadCounts(st.current.day).catch(() => {});
+      if (Q.n === 0) setLevels({}); // trong lúc tải lại có chạm tiếp thì để lượt sau dọn
+    });
   };
   const onHost = async (p, host) => {
     try {

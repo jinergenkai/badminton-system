@@ -14,10 +14,13 @@ test("danh sách: gần đây / nhiều buổi, gấp người lâu không chơi
   const att = A.attendance(book);
   assert.deepEqual(att.get("c"), { n: 2, last: 1, recent: false, off: false }); // kèo ăn không tính
   let r = A.pickList(ppl, att, "recent");
-  assert.deepEqual([ids(r.main), ids(r.rest)], ["ab", "dce"]);
+  assert.deepEqual([ids(r.main), ids(r.rest), ids(r.off)], ["ab", "ce", "d"]);
   assert.equal(ids(A.pickList(ppl, att, "count").main), "ba");
   r = A.pickList(ppl, att, "recent", new Set(["e"]));
   assert.equal(ids(r.main), "eab");
+  // người đã ẩn: có trận hôm nay hay đang tick cũng không chen lên đầu
+  r = A.pickList(ppl.map((p) => ({ ...p, played: 1 })), att, "recent", new Set(["d"]));
+  assert.deepEqual([ids(r.main), ids(r.off)], ["ab", "d"]);
   r = A.pickList(ppl, null, "recent");                 // không đọc được sổ -> không giấu ai
   assert.deepEqual([ids(r.main), r.rest.length], ["abcde", 0]);
 });

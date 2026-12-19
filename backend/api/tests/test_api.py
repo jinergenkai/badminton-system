@@ -328,6 +328,40 @@ class TestProfile(Base):
         self.assertEqual(st, 200); self.assertEqual(j["matches"], [])
 
 
+def mirror_idle():
+    """Chờ luồng nền đẩy mirror xong."""
+    import time
+    for _ in range(300):
+        if not app._mirror["running"]:
+            return
+        time.sleep(0.01)
+    raise AssertionError("mirror không chạy xong")
+
+
+class TestMirrorBackground(Base):
+    def test_slow_mirror_does_not_block_and_coalesces(self):
+        import time
+        mirror_idle()
+        real, calls = app.push_roster_mirror, []
+
+        def slow():
+            calls.append(http("GET", "/api/roster")[1]["players"])
+            time.sleep(0.4)
+        app.push_roster_mirror = slow
+        try:
+            t = time.time()
+            for lv in ("yeu", "tb", "kha", "gioi"):
+                self.assertEqual(http("POST", "/api/players/level", {"pass": PASS, "id": "m0", "level": lv})[0], 200)
+            self.assertLess(time.time() - t, 0.4)
+            mirror_idle()
+        finally:
+            app.push_roster_mirror = real
+            http("POST", "/api/players/level", {"pass": PASS, "id": "m0", "level": ""})
+            mirror_idle()
+        self.assertEqual(len(calls), 2)     # 4 lần đặt -> 2 lượt đẩy, lượt cuối có bản mới nhất
+        self.assertEqual(next(p["level"] for p in calls[-1] if p["id"] == "m0"), "gioi")
+
+
 class TestGuests(Base):
     def test_create_needs_admin_pass(self):
         self.assertEqual(http("POST", "/api/guests", {"pass": "sai", "name": "Khách A"})[0], 401)
@@ -341,6 +375,7 @@ class TestGuests(Base):
         self.assertTrue(g["id"].startswith("g-"))
         self.assertTrue(g["guest"])
         self.assertEqual(g["short"], "Tuấn*")
+        mirror_idle()
         self.assertEqual(len(FakeVercel.pushes), pushes0 + 1)  # mirror đẩy ngay cho phone
         # bấm lần 2 cùng tên -> cùng người
         self.assertEqual(http("POST", "/api/guests", {"pass": PASS, "name": "Nguyễn Văn Tuấn"})[1]["player"]["id"], g["id"])
@@ -378,6 +413,7 @@ class TestGuests(Base):
 
 class TestReseed(Base):
     def test_new_member_appears_and_no_push_when_unchanged(self):
+        mirror_idle()
         n0 = len(FakeVercel.pushes)
         app.reseed_from_billbook(force_push=False)           # không đổi gì
         self.assertEqual(len(FakeVercel.pushes), n0)

@@ -20,7 +20,8 @@ export function attendance(book) {
 /**
  * Sắp + chia danh sách chọn người. order: "recent" (chơi gần nhất) | "count" (nhiều buổi nhất).
  * pinned: Set id luôn hiện ở đầu (người đã tick lúc mở). att = null (không đọc được sổ) -> hiện hết.
- * Trả { main, rest }: rest = người lâu không chơi / đã ẩn, gấp lại.
+ * Trả { main, rest, off }: rest = lâu không chơi (gấp lại) · off = đã ẩn trong Tiền cầu: không
+ * bao giờ tự hiện, kể cả khi có trận hôm nay — chỉ ra khi gõ tìm (hoặc đang được tick).
  */
 export function pickList(people, att, order, pinned = new Set()) {
   const none = { n: 0, last: -1, recent: false, off: false };
@@ -31,9 +32,10 @@ export function pickList(people, att, order, pinned = new Set()) {
       || (order === "count" ? B.n - A.n || B.last - A.last : B.last - A.last || B.n - A.n)
       || String(x.name).localeCompare(String(y.name), "vi");
   });
-  if (!att) return { main: sorted, rest: [] };
-  const show = (p) => pinned.has(p.id) || p.played > 0 || (a(p).recent && !a(p).off);
-  return { main: sorted.filter(show), rest: sorted.filter((p) => !show(p)) };
+  if (!att) return { main: sorted, rest: [], off: [] };
+  const on = sorted.filter((p) => !a(p).off);
+  const show = (p) => pinned.has(p.id) || a(p).recent;
+  return { main: on.filter(show), rest: on.filter((p) => !show(p)), off: sorted.filter((p) => a(p).off) };
 }
 
 /** Ngày gõ tay trong sổ ("19/12", "8/12 22h", "5/11 Thứ 5") -> YYYY-MM-DD gần nhất không ở tương lai. */
