@@ -16,7 +16,7 @@ class HypeVoiceController extends GetxController {
   final List<HypeStateSnapshot> _historyStack = [];
 
   final RxBool isEnabled = true.obs;
-  final RxDouble volume = 0.55.obs; // default tuned on court
+  final RxDouble volume = 1.0.obs; // same level as the score voice
 
   final RxString currentStreakTeam = ''.obs;
   final RxInt streakCount = 0.obs;
@@ -29,7 +29,7 @@ class HypeVoiceController extends GetxController {
   bool _comebackPendingA = false;
   bool _comebackPendingB = false;
 
-  // Global per-file play count for least-played-random selection.
+  // Global play count per line and per file, for least-played-random selection.
   // Single namespace for the whole match: a file selected from one pool
   // cannot immediately re-fire from another pool that also contains it.
   // Reset on resetState (new match), restored from snapshot on undo.
@@ -41,6 +41,11 @@ class HypeVoiceController extends GetxController {
   /// Chance that an ordinary point (no streak, nothing else matched) still
   /// gets a hype line, so the court hears more than streak calls.
   static const double anyPointChance = 0.25;
+
+  /// Chance that a lone point (no streak) calls the score situation: far
+  /// behind, far ahead, level. Those hold for many points in a row, so
+  /// speaking every time would be a drone; during a streak they always join.
+  static const double situationChance = 0.5;
   final Random _rng = Random();
 
   /// When each trigger fires — the conditions are code, in
@@ -57,7 +62,7 @@ class HypeVoiceController extends GetxController {
     'crucial_moment': 'Set point / 20-all and up',
     'deuce': 'Tied at 20-all and up',
     'set_point': 'One point from winning the set (leading)',
-    'shutdown': 'Ends an opponent streak of 5+',
+    'shutdown': 'Ends an opponent streak of 3+',
     'comeback': 'Back level after trailing by 4+',
     'streak_5_plus': 'Streak of 5 or more',
     'streak_4': 'Streak of exactly 4',
@@ -66,6 +71,9 @@ class HypeVoiceController extends GetxController {
     'streak_2': 'Streak of exactly 2',
     'streak_low': 'Streak of 2 or 3',
     'random_meme': 'Any streak of 2+ (mixed in)',
+    'trailing': 'Scores but still 4+ behind (cheer them on)',
+    'big_lead': 'Scores and leads by 5+',
+    'level': 'Tied, 5-all to 19-all',
     'first_point_of_match': 'New set starts',
     'first_point': 'First point of the set is scored',
     'any_point': 'Any other point (25% chance)',
@@ -114,7 +122,7 @@ class HypeVoiceController extends GetxController {
     final prefs = await SharedPreferences.getInstance();
     isEnabled.value = prefs.getBool('${_prefPrefix}enabled') ?? true;
     // Clamped: a level above 100% may be saved from a build that allowed it.
-    volume.value = (prefs.getDouble('${_prefPrefix}volume') ?? 0.55).clamp(0.0, 1.0);
+    volume.value = (prefs.getDouble('${_prefPrefix}volume') ?? 1.0).clamp(0.0, 1.0);
   }
 
   Future<void> savePreferences() async {
@@ -391,13 +399,22 @@ class HypeVoiceController extends GetxController {
         return streakCount.value == 3;
 
       case 'shutdown':
-        return _lastOpponentStreak >= 5 && streakCount.value == 1;
+        return _lastOpponentStreak >= 3 && streakCount.value == 1;
 
       case 'random_meme':
         // Merges with whichever same-priority streak triggers are matching;
         // selection within the merged pool keeps these "meme" files in
         // rotation alongside the regular streak voices.
         return streakCount.value >= 2;
+
+      case 'trailing':
+        return isTrailing(newA, newB, scoringTeam) && _callSituation();
+
+      case 'big_lead':
+        return isBigLead(newA, newB, scoringTeam) && _callSituation();
+
+      case 'level':
+        return isLevel(newA, newB) && _callSituation();
 
       case 'first_point':
         return newA + newB == 1;
@@ -420,6 +437,19 @@ class HypeVoiceController extends GetxController {
     }
     return false;
   }
+
+  bool _callSituation() => streakCount.value >= 2 || _rng.nextDouble() < situationChance;
+
+  /// The team that just scored is still 4 or more behind.
+  static bool isTrailing(int a, int b, String scoringTeam) =>
+      (scoringTeam == 'A' ? b - a : a - b) >= 4;
+
+  /// The team that just scored leads by 5 or more.
+  static bool isBigLead(int a, int b, String scoringTeam) =>
+      (scoringTeam == 'A' ? a - b : b - a) >= 5;
+
+  /// Tied in mid-set; from 20-all on it is [isDeuce].
+  static bool isLevel(int a, int b) => a == b && a >= 5 && a < _setPoint - 1;
 
   bool _hasWinner(int a, int b) => setWon(a, b);
 
@@ -493,20 +523,30 @@ class HypeVoiceController extends GetxController {
     });
   }
 
-  /// Least-played random over GLOBAL per-file counts: pick uniformly among
-  /// files in the pool with the minimum play count, then increment that
-  /// file's count. A file shared between pools rotates more slowly than a
-  /// pool-exclusive file — by design.
-  String _chooseFromPool(List<String> pool) {
-    int minCount = 1 << 30;
-    for (final f in pool) {
-      final c = _playCounts[f] ?? 0;
-      if (c < minCount) minCount = c;
+  /// Least-played random over GLOBAL counts, see [pickLeastPlayed].
+  String _chooseFromPool(List<String> pool) =>
+      pickLeastPlayed(pool, (id) => _lib?.sound(id)?.text ?? id, _playCounts, _rng);
+
+  /// Picks a LINE uniformly among the least-played ones, then its
+  /// least-played recording. Two takes of the same words (v1 and v2, or Mai
+  /// Anh and Lyria) share one turn, so a line with two takes is not heard
+  /// twice as often. A line shared between pools rotates more slowly than a
+  /// pool-exclusive one, by design. Counts are bumped in [counts].
+  static String pickLeastPlayed(
+    List<String> pool, String Function(String id) textOf, Map<String, int> counts, Random rng) {
+    String lineOf(String id) =>
+        'line:${textOf(id).toLowerCase().replaceAll(RegExp(r'[\s!?.,…:]+'), ' ').trim()}';
+    List<String> least(Iterable<String> keys) {
+      final min = keys.map((k) => counts[k] ?? 0).reduce((a, b) => a < b ? a : b);
+      return [for (final k in keys) if ((counts[k] ?? 0) == min) k];
     }
 
-    final candidates = [for (final f in pool) if ((_playCounts[f] ?? 0) == minCount) f];
-    final chosen = candidates[Random().nextInt(candidates.length)];
-    _playCounts[chosen] = (_playCounts[chosen] ?? 0) + 1;
+    final lines = least({for (final id in pool) lineOf(id)});
+    final line = lines[rng.nextInt(lines.length)];
+    final takes = least([for (final id in pool) if (lineOf(id) == line) id]);
+    final chosen = takes[rng.nextInt(takes.length)];
+    counts[line] = (counts[line] ?? 0) + 1;
+    counts[chosen] = (counts[chosen] ?? 0) + 1;
     return chosen;
   }
 

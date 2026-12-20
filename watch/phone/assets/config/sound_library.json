@@ -533,12 +533,6 @@
       "voice": "mai_anh"
     },
     {
-      "id": "mai_anh/xin_loi_hit_chung_khong_khi",
-      "display": "XIN LỖI VÌ ĐÃ HÍT CHUNG KHÔNG KHÍ",
-      "text": "Xin lỗi vì đã hít chung không khí!",
-      "voice": "mai_anh"
-    },
-    {
       "id": "mai_anh/thuyet_hong_ha_ba_tho",
       "display": "THUYỆT HÔNG HẢ BÀ THƠ",
       "text": "Thuyệt hông hả bà Thơ!",
@@ -548,12 +542,6 @@
       "id": "mai_anh/uong_nham_thuoc_ha",
       "display": "ỦA\nHÔM NAY UỐNG NHẦM THUỐC HẢ",
       "text": "Ủa, hôm nay uống nhầm thuốc hả?",
-      "voice": "mai_anh"
-    },
-    {
-      "id": "mai_anh/incredible_dinh_cua_chop",
-      "display": "INCREDIBLE\nUNBELIEVABLE, ĐỈNH CỦA CHÓP, SO GOOD",
-      "text": "Incredible, unbelievable, đỉnh của chóp, so good!",
       "voice": "mai_anh"
     },
     {
@@ -629,21 +617,9 @@
       "voice": "mai_anh"
     },
     {
-      "id": "mai_anh/dap_cau_do_bang_niem_tin_a",
-      "display": "ĐẬP CẦU ĐÓ BẰNG NIỀM TIN À",
-      "text": "Đập cầu đó bằng niềm tin à?",
-      "voice": "mai_anh"
-    },
-    {
       "id": "mai_anh/do_bang_niem_tin_a",
       "display": "ĐỠ BẰNG NIỀM TIN À",
       "text": "Đỡ bằng niềm tin à?",
-      "voice": "mai_anh"
-    },
-    {
-      "id": "mai_anh/ha_ha_ha_ha",
-      "display": "HA HA HA HA",
-      "text": "Ha ha ha ha!",
       "voice": "mai_anh"
     },
     {
@@ -943,13 +919,6 @@
       "spicy": true
     },
     {
-      "id": "mai_anh/ham_vai_chuong",
-      "display": "HÃM VÃI CHƯỞNG",
-      "text": "Hãm vãi chưởng!",
-      "voice": "mai_anh",
-      "spicy": true
-    },
-    {
       "id": "mai_anh/cay_khong_cay_thi_khoc_di",
       "display": "CAY KHÔNG? CAY THÌ KHÓC ĐI",
       "text": "Cay không? Cay thì khóc đi!",
@@ -1047,6 +1016,433 @@
       "display": "HOST, QUAY XE",
       "text": "Host, quay xe!",
       "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/bao_danh_lay_mo_hoi_thoi_ma_em",
+      "display": "BẢO ĐÁNH LẤY MỒ\nHÔI THÔI MÀ EM",
+      "text": "Bảo đánh lấy mồ hôi thôi mà em!",
+      "glow": "fire",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/danh_giao_huu_thoi_ma_em",
+      "display": "ĐÁNH GIAO HỮU\nTHÔI MÀ EM",
+      "text": "Đánh giao hữu thôi mà em?",
+      "glow": "fire",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/danh_vay_doi_no_khoc_do_em",
+      "display": "ĐÁNH VẬY ĐỐI\nNÓ KHÓC ĐÓ EM",
+      "text": "Đánh vậy đối nó khóc đó em!",
+      "glow": "fire",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/het_tran_thanh_ly_hop_dong_em_nhe",
+      "display": "HẾT TRẬN THANH LÝ\nHỢP ĐỒNG EM NHÉ",
+      "text": "Hết trận thanh lý hợp đồng em nhé!",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/het_tran_thanh_ly_hop_dong_em_nhe_2",
+      "display": "HẾT TRẬN THANH LÝ\nHỢP ĐỒNG EM NHÉ",
+      "text": "Hết trận thanh lý hợp đồng em nhé!",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/ban_do_ha_may_cung",
+      "display": "BÁN ĐỘ HẢ\nMẤY CƯNG",
+      "text": "Bán độ hả mấy cưng?",
+      "glow": "legendary",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/ban_do_ha_may_cung_2",
+      "display": "BÁN ĐỘ HẢ\nMẤY CƯNG",
+      "text": "Bán độ hả mấy cưng?",
+      "glow": "legendary",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/kien_tao_cho_doi_thu_a_em",
+      "display": "KIẾN TẠO CHO\nĐỐI THỦ À EM",
+      "text": "Kiến tạo cho đối thủ à em?",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/xuong_du_bi_di_danh_dam_gi_nua_em",
+      "display": "XUỐNG DỰ BỊ ĐI\nĐÁNH ĐẤM GÌ NỮA EM",
+      "text": "Xuống dự bị đi, đánh đấm gì nữa em!",
+      "glow": "fire",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/ho_suon_the_em_tran_sau_du_bi_nha",
+      "display": "HỞ SƯỜN THẾ EM?\nTRẬN SAU DỰ BỊ NHA",
+      "text": "Hở sườn thế em? Trận sau dự bị nha!",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/cay_the_nho",
+      "display": "CAY THẾ NHỜ",
+      "text": "Cay thế nhờ!",
+      "glow": "legendary",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/cay_the_nho_2",
+      "display": "CAY THẾ NHỜ",
+      "text": "Cay thế nhờ!",
+      "glow": "legendary",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/ninnn",
+      "display": "NÍNNN",
+      "text": "Nínnn!",
+      "glow": "legendary",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/nghi_gay_tat_may",
+      "display": "NGHỈ GÁY\nTẮT MÁY",
+      "text": "Nghỉ gáy, tắt máy!",
+      "glow": "legendary",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/gay_thi_to_danh_thi_ngoo",
+      "display": "GÁY THÌ TO\nĐÁNH THÌ NGOO",
+      "text": "Gáy thì to, đánh thì ngoo!",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/hay_nhan_ga_cai",
+      "display": "HAY NHẬN\nGÀ CÃI",
+      "text": "Hay nhận gà cãi!",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/dung_thay_hoa_no_ma_ngo_xuan_ve",
+      "display": "ĐỪNG THẤY HOA NỞ\nMÀ NGỠ XUÂN VỀ",
+      "text": "Đừng thấy hoa nở mà ngỡ xuân về!",
+      "glow": "legendary",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/chap_cho_may_trai_ma_tuong_minh_hay",
+      "display": "CHẤP CHO MẤY TRÁI\nMÀ TƯỞNG MÌNH HAY",
+      "text": "Chấp cho mấy trái mà tưởng mình hay!",
+      "glow": "legendary",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/than_chua_ma_danh_kieu_do",
+      "display": "THÂN CHƯA MÀ\nĐÁNH KIỂU ĐÓ",
+      "text": "Thân chưa mà đánh kiểu đó?",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/da_ai_lam_gi_dau_da_cham_vao_dau",
+      "display": "ĐÃ AI LÀM GÌ ĐÂU?\nĐÃ CHẠM VÀO ĐÂU",
+      "text": "Đã ai làm gì đâu? Đã chạm vào đâu?",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/gion_vay_co_nen_khong_troi",
+      "display": "GIỠN VẬY CÓ\nNÊN KHÔNG TRỜI",
+      "text": "Giỡn vậy có nên không trời?",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/may_danh_cai_gi_vay_may",
+      "display": "MÀY ĐÁNH CÁI\nGÌ VẬY MÀY",
+      "text": "Mày đánh cái gì vậy mày?",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/may_danh_cai_gi_vay_may_2",
+      "display": "MÀY ĐÁNH CÁI\nGÌ VẬY MÀY",
+      "text": "Mày đánh cái gì vậy mày?",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/chuyen_qua_pickleball_coi_do_khong",
+      "display": "CHUYỂN QUA PICKLEBALL\nCOI ĐỠ KHÔNG",
+      "text": "Chuyển qua pickleball coi đỡ không?",
+      "glow": "fire",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/chuyen_qua_pickleball_coi_do_khong_2",
+      "display": "CHUYỂN QUA PICKLEBALL\nCOI ĐỠ KHÔNG",
+      "text": "Chuyển qua pickleball coi đỡ không?",
+      "glow": "fire",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/sao_hay_ra_de_qua_a",
+      "display": "SAO HAY RA\nDẺ QUÁ À",
+      "text": "Sao hay ra dẻ quá à!",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/sao_hay_ra_de_qua_a_2",
+      "display": "SAO HAY RA\nDẺ QUÁ À",
+      "text": "Sao hay ra dẻ quá à!",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/hen_lam_moi_xui_duoc_nhu_vay",
+      "display": "HÊN LẮM MỚI XUI\nĐƯỢC NHƯ VẬY",
+      "text": "Hên lắm mới xui được như vậy!",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/hen_lam_moi_xui_duoc_nhu_vay_2",
+      "display": "HÊN LẮM MỚI XUI\nĐƯỢC NHƯ VẬY",
+      "text": "Hên lắm mới xui được như vậy!",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/ban_ay_danh_vay_roi_thi_ok_di",
+      "display": "BẠN ẤY ĐÁNH VẬY\nRỒI THÌ OK ĐI",
+      "text": "Bạn ấy đánh vậy rồi thì ok đi!",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/ban_ay_danh_vay_roi_thi_ok_di_2",
+      "display": "BẠN ẤY ĐÁNH VẬY\nRỒI THÌ OK ĐI",
+      "text": "Bạn ấy đánh vậy rồi thì ok đi!",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/ban_ay_danh_vay_roi_thi_moi_nguoi_ok_di",
+      "display": "BẠN ẤY ĐÁNH VẬY RỒI\nTHÌ MỌI NGƯỜI OK ĐI",
+      "text": "Bạn ấy đánh vậy rồi thì mọi người ok đi!",
+      "glow": "fire",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/ban_ay_danh_vay_roi_thi_moi_nguoi_ok_di_2",
+      "display": "BẠN ẤY ĐÁNH VẬY RỒI\nTHÌ MỌI NGƯỜI OK ĐI",
+      "text": "Bạn ấy đánh vậy rồi thì mọi người ok đi!",
+      "glow": "fire",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/ba_khi_vay_troi",
+      "display": "BÁ KHÍ\nVẬY TRỜI",
+      "text": "Bá khí vậy trời!",
+      "glow": "fire",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/tuyet_doi_dien_anh",
+      "display": "TUYỆT ĐỐI\nĐIỆN ẢNH",
+      "text": "Tuyệt đối điện ảnh!",
+      "glow": "legendary",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/tieu_thuyet_cung_khong_dam_viet_vay",
+      "display": "TIỂU THUYẾT CŨNG\nKHÔNG DÁM VIẾT VẬY",
+      "text": "Tiểu thuyết cũng không dám viết vậy!",
+      "glow": "legendary",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/tieu_thuyet_cung_khong_dam_viet_vay_2",
+      "display": "TIỂU THUYẾT CŨNG\nKHÔNG DÁM VIẾT VẬY",
+      "text": "Tiểu thuyết cũng không dám viết vậy!",
+      "glow": "legendary",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/ca_the_vuot_troi",
+      "display": "CÁ THỂ\nVƯỢT TRỘI",
+      "text": "Cá thể vượt trội!",
+      "glow": "fire",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/ca_the_vuot_troi_2",
+      "display": "CÁ THỂ\nVƯỢT TRỘI",
+      "text": "Cá thể vượt trội!",
+      "glow": "fire",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/nghe_bai_trinh_chua",
+      "display": "NGHE BÀI\nTRÌNH CHƯA",
+      "text": "Nghe bài Trình chưa?",
+      "glow": "fire",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/trinh_nay_ai_cham",
+      "display": "TRÌNH NÀY\nAI CHẤM",
+      "text": "Trình này ai chấm?",
+      "glow": "fire",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/the_ma_lai_hay",
+      "display": "THẾ MÀ\nLẠI HAY",
+      "text": "Thế mà lại hay!",
+      "glow": "legendary",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/the_ma_lai_hay_2",
+      "display": "THẾ MÀ\nLẠI HAY",
+      "text": "Thế mà lại hay!",
+      "glow": "legendary",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/minh_xin_phep_an_diem_nay_nhe",
+      "display": "MÌNH XIN PHÉP\nĂN ĐIỂM NÀY NHÉ",
+      "text": "Mình xin phép ăn điểm này nhé!",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/gay_manh_len_ai_so_thi_di_ve",
+      "display": "GÁY MẠNH LÊN!\nAI SỢ THÌ ĐI VỀ",
+      "text": "Gáy mạnh lên! Ai sợ thì đi về!",
+      "glow": "legendary",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/o_to_cu_van_la_o_to",
+      "display": "Ô TÔ CŨ\nVẪN LÀ Ô TÔ",
+      "text": "Ô tô cũ vẫn là ô tô!",
+      "glow": "legendary",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/cang_det_den_det_luon",
+      "display": "CĂNG ĐÉT\nĐÈN ĐẸT LUÔN",
+      "text": "Căng đét đèn đẹt luôn!",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/chan_bo_may_de",
+      "display": "CHAN BỐ\nMÀY ĐÊ",
+      "text": "Chan bố mày đê!",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/quyet_doan_len_em_so_cai_deo_gi",
+      "display": "QUYẾT ĐOÁN LÊN\nEM, SỢ CÁI ĐÉO GÌ",
+      "text": "Quyết đoán lên em, sợ cái đéo gì!",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/quyet_doan_len_em_so_cai_deo_gi_2",
+      "display": "QUYẾT ĐOÁN LÊN\nEM, SỢ CÁI ĐÉO GÌ",
+      "text": "Quyết đoán lên em, sợ cái đéo gì!",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/dung_lam_ngo_bong_hoa_chua_no",
+      "display": "ĐỪNG LÀM NGƠ\nBÔNG HOA CHƯA NỞ",
+      "text": "Đừng làm ngơ bông hoa chưa nở!",
+      "glow": "legendary",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/nhiem_vu_he_thong_go_hoa",
+      "display": "NHIỆM VỤ HỆ\nTHỐNG: GỠ HOÀ",
+      "text": "Nhiệm vụ hệ thống: gỡ hoà!",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/danh_dai_dai_di",
+      "display": "ĐÁNH ĐẠI\nĐẠI ĐI",
+      "text": "Đánh đại đại đi!",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/con_tho_la_con_go",
+      "display": "CÒN THỞ\nLÀ CÒN GỠ",
+      "text": "Còn thở là còn gỡ!",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/trung_sinh_toi_vao_chua_quet_la_da",
+      "display": "TRÙNG SINH TÔI VÀO\nCHÙA QUÉT LÁ ĐA",
+      "text": "Trùng sinh tôi vào chùa quét lá đa!",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/thua_roi_cam_mom_vao_thoi_nao",
+      "display": "THUA RỒI, CÂM\nMỒM VÀO THÔI NÀO",
+      "text": "Thua rồi, câm mồm vào thôi nào!",
+      "voice": "mai_anh",
+      "spicy": true
+    },
+    {
+      "id": "mai_anh/ngam_mom_vao",
+      "display": "NGẬM MỒM VÀO",
+      "text": "Ngậm mồm vào!",
+      "glow": "legendary",
+      "voice": "mai_anh",
+      "spicy": true
+    },
+    {
+      "id": "mai_anh/danh_nhu_dang_nhin_ia_vay_ma",
+      "display": "ĐÁNH NHƯ ĐANG\nNHỊN ỈA VẬY MÁ",
+      "text": "Đánh như đang nhịn ỉa vậy má!",
+      "voice": "mai_anh",
+      "spicy": true
+    },
+    {
+      "id": "mai_anh/trinh_ao_lang_ma_danh_nhu_world_cup",
+      "display": "TRÌNH AO LÀNG MÀ\nĐÁNH NHƯ WORLD CUP",
+      "text": "Trình ao làng mà đánh như World Cup!",
+      "glow": "fire",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/chac_chan_ban_do",
+      "display": "CHẮC CHẮN\nBÁN ĐỘ",
+      "text": "Chắc chắn bán độ!",
+      "glow": "legendary",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/phan_luoi_nha_roi_em_oi",
+      "display": "PHẢN LƯỚI\nNHÀ RỒI EM ƠI",
+      "text": "Phản lưới nhà rồi em ơi!",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/danh_cau_bang_mieng_hay_sao_ma_lam_mom",
+      "display": "ĐÁNH CẦU BẰNG MIỆNG\nHAY SAO MÀ LẮM MỒM THẾ",
+      "text": "Đánh cầu bằng miệng hay sao mà lắm mồm thế?",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/anh_nhac_em",
+      "display": "ANH NHẮC EM",
+      "text": "Anh nhắc em!",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/giay_danh_dach_roi_may_bo_oi",
+      "display": "GIÃY ĐÀNH ĐẠCH\nRỒI MẤY BỐ ƠI",
+      "text": "Giãy đành đạch rồi mấy bố ơi!",
+      "glow": "fire",
+      "voice": "mai_anh"
+    },
+    {
+      "id": "mai_anh/su_hoi_sinh_cua_mot_gia_toc",
+      "display": "SỰ HỒI SINH\nCỦA MỘT GIA TỘC",
+      "text": "Sự hồi sinh của một gia tộc!",
+      "glow": "legendary",
+      "voice": "mai_anh"
     }
   ],
   "triggers": [
@@ -1080,10 +1476,8 @@
         "mai_anh/ua_alo_danh_vay_ai_choi_lai",
         "mai_anh/et_o_et",
         "mai_anh/ve_ke_khong_ai_tin",
-        "mai_anh/xin_loi_hit_chung_khong_khi",
         "mai_anh/thuyet_hong_ha_ba_tho",
         "mai_anh/uong_nham_thuoc_ha",
-        "mai_anh/incredible_dinh_cua_chop",
         "mai_anh/amazing_gut_chop_em",
         "mai_anh/sieu_pham",
         "mai_anh/dinh_cua_chop",
@@ -1131,7 +1525,19 @@
         "mai_anh/danh_cho_san_ben_canh_ha",
         "mai_anh/hoi_xa_nha_ban_oi",
         "mai_anh/out_mat_de_dau_do",
-        "mai_anh/out_roi_mat_mui_kieu_gi"
+        "mai_anh/out_roi_mat_mui_kieu_gi",
+        "mai_anh/kien_tao_cho_doi_thu_a_em",
+        "mai_anh/gion_vay_co_nen_khong_troi",
+        "mai_anh/may_danh_cai_gi_vay_may",
+        "mai_anh/may_danh_cai_gi_vay_may_2",
+        "mai_anh/hen_lam_moi_xui_duoc_nhu_vay",
+        "mai_anh/hen_lam_moi_xui_duoc_nhu_vay_2",
+        "mai_anh/ban_ay_danh_vay_roi_thi_ok_di",
+        "mai_anh/ban_ay_danh_vay_roi_thi_ok_di_2",
+        "mai_anh/ban_ay_danh_vay_roi_thi_moi_nguoi_ok_di",
+        "mai_anh/ban_ay_danh_vay_roi_thi_moi_nguoi_ok_di_2",
+        "mai_anh/chac_chan_ban_do",
+        "mai_anh/phan_luoi_nha_roi_em_oi"
       ]
     },
     {
@@ -1143,12 +1549,23 @@
         "g12_cam_vot_thi_oai_ma_danh_ngu",
         "g20_trung_luoi_nhu_trung_so",
         "g24_danh_vay_ai_dam_nhan_la_ban",
-        "mai_anh/dap_cau_do_bang_niem_tin_a",
         "mai_anh/xin_moi_doan_minh_len_nui",
         "mai_anh/huong_noi_het_phan_doi",
         "mai_anh/trung_luoi_nhu_trung_so",
         "mai_anh/cu_dap_di_vao_long_dat",
-        "mai_anh/danh_nhu_hach"
+        "mai_anh/danh_nhu_hach",
+        "mai_anh/kien_tao_cho_doi_thu_a_em",
+        "mai_anh/gion_vay_co_nen_khong_troi",
+        "mai_anh/may_danh_cai_gi_vay_may",
+        "mai_anh/may_danh_cai_gi_vay_may_2",
+        "mai_anh/hen_lam_moi_xui_duoc_nhu_vay",
+        "mai_anh/hen_lam_moi_xui_duoc_nhu_vay_2",
+        "mai_anh/ban_ay_danh_vay_roi_thi_ok_di",
+        "mai_anh/ban_ay_danh_vay_roi_thi_ok_di_2",
+        "mai_anh/ban_ay_danh_vay_roi_thi_moi_nguoi_ok_di",
+        "mai_anh/ban_ay_danh_vay_roi_thi_moi_nguoi_ok_di_2",
+        "mai_anh/chac_chan_ban_do",
+        "mai_anh/phan_luoi_nha_roi_em_oi"
       ]
     },
     {
@@ -1172,7 +1589,6 @@
         "mai_anh/toang_roi_ong_giao_a",
         "mai_anh/cay_chua_cay_thi_uong_nuoc",
         "mai_anh/danh_nhu_chua_tung_duoc_danh",
-        "mai_anh/ha_ha_ha_ha",
         "mai_anh/ve_que_nuoi_ca_di",
         "mai_anh/trinh_nay_di_cho_thoi",
         "mai_anh/tap_them_muoi_nam_nua_nha",
@@ -1185,11 +1601,13 @@
         "mai_anh/chua_co_du_wow",
         "mai_anh/kinh_thua_hoi_dong_xet_xu",
         "mai_anh/ga_vai_lon",
-        "mai_anh/ham_vai_chuong",
         "mai_anh/cay_khong_cay_thi_khoc_di",
         "mai_anh/danh_nhu_cuc_cut",
         "g12_diem_so_10_0_roi_con_tiec_nuoi_chi",
-        "mai_anh/cho_nhay_ga_bay"
+        "mai_anh/cho_nhay_ga_bay",
+        "mai_anh/sao_hay_ra_de_qua_a",
+        "mai_anh/sao_hay_ra_de_qua_a_2",
+        "mai_anh/danh_nhu_dang_nhin_ia_vay_ma"
       ]
     },
     {
@@ -1208,7 +1626,27 @@
         "mai_anh/tam_ba_tam_sau_thang_roi",
         "mai_anh/thua_thi_tra_tien_cau",
         "mai_anh/het_phim_di_ve",
-        "mai_anh/thang_roi_khao_tra_da"
+        "mai_anh/thang_roi_khao_tra_da",
+        "mai_anh/xuong_du_bi_di_danh_dam_gi_nua_em",
+        "mai_anh/cay_the_nho",
+        "mai_anh/cay_the_nho_2",
+        "mai_anh/nghi_gay_tat_may",
+        "mai_anh/gay_thi_to_danh_thi_ngoo",
+        "mai_anh/hay_nhan_ga_cai",
+        "mai_anh/chuyen_qua_pickleball_coi_do_khong",
+        "mai_anh/chuyen_qua_pickleball_coi_do_khong_2",
+        "mai_anh/tuyet_doi_dien_anh",
+        "mai_anh/tieu_thuyet_cung_khong_dam_viet_vay",
+        "mai_anh/tieu_thuyet_cung_khong_dam_viet_vay_2",
+        "mai_anh/trung_sinh_toi_vao_chua_quet_la_da",
+        "mai_anh/thua_roi_cam_mom_vao_thoi_nao",
+        "mai_anh/ve_ke_khong_ai_tin",
+        "mai_anh/ve_que_nuoi_ca_di",
+        "mai_anh/tap_them_muoi_nam_nua_nha",
+        "mai_anh/tuong_dai_bang_hoa_ra_ga",
+        "mai_anh/kinh_thua_hoi_dong_xet_xu",
+        "mai_anh/xin_moi_doan_minh_len_nui",
+        "mai_anh/huong_noi_het_phan_doi"
       ]
     },
     {
@@ -1228,7 +1666,16 @@
         "mai_anh/khong_ai_chiu_ai_luon",
         "mai_anh/ke_tam_lang_nguoi_nua_can",
         "mai_anh/nghet_tho_luon",
-        "mai_anh/tim_toi_chiu_khong_noi"
+        "mai_anh/tim_toi_chiu_khong_noi",
+        "mai_anh/danh_giao_huu_thoi_ma_em",
+        "mai_anh/gay_manh_len_ai_so_thi_di_ve",
+        "mai_anh/cang_det_den_det_luon",
+        "mai_anh/chan_bo_may_de",
+        "mai_anh/quyet_doan_len_em_so_cai_deo_gi",
+        "mai_anh/quyet_doan_len_em_so_cai_deo_gi_2",
+        "mai_anh/danh_dai_dai_di",
+        "mai_anh/cho_nhay_ga_bay",
+        "mai_anh/trinh_ao_lang_ma_danh_nhu_world_cup"
       ]
     },
     {
@@ -1237,7 +1684,15 @@
       "pool": [
         "mai_anh/mot_diem_nua_thoi",
         "mai_anh/chot_ha_di_nao",
-        "mai_anh/run_tay_la_toang_nha"
+        "mai_anh/run_tay_la_toang_nha",
+        "mai_anh/het_tran_thanh_ly_hop_dong_em_nhe",
+        "mai_anh/het_tran_thanh_ly_hop_dong_em_nhe_2",
+        "mai_anh/ninnn",
+        "mai_anh/gay_manh_len_ai_so_thi_di_ve",
+        "mai_anh/cang_det_den_det_luon",
+        "mai_anh/chan_bo_may_de",
+        "mai_anh/quyet_doan_len_em_so_cai_deo_gi",
+        "mai_anh/quyet_doan_len_em_so_cai_deo_gi_2"
       ]
     },
     {
@@ -1266,7 +1721,29 @@
         "mai_anh/cay_chua_cay_thi_uong_nuoc",
         "mai_anh/mat_chuoi_roi",
         "mai_anh/khong_ngung_bo_cuoc",
-        "mai_anh/tat_mic_no_dum_em"
+        "mai_anh/tat_mic_no_dum_em",
+        "mai_anh/bao_danh_lay_mo_hoi_thoi_ma_em",
+        "mai_anh/danh_giao_huu_thoi_ma_em",
+        "mai_anh/het_tran_thanh_ly_hop_dong_em_nhe",
+        "mai_anh/het_tran_thanh_ly_hop_dong_em_nhe_2",
+        "mai_anh/ban_do_ha_may_cung",
+        "mai_anh/ban_do_ha_may_cung_2",
+        "mai_anh/cay_the_nho",
+        "mai_anh/cay_the_nho_2",
+        "mai_anh/ninnn",
+        "mai_anh/nghi_gay_tat_may",
+        "mai_anh/gay_thi_to_danh_thi_ngoo",
+        "mai_anh/hay_nhan_ga_cai",
+        "mai_anh/dung_thay_hoa_no_ma_ngo_xuan_ve",
+        "mai_anh/chap_cho_may_trai_ma_tuong_minh_hay",
+        "mai_anh/da_ai_lam_gi_dau_da_cham_vao_dau",
+        "mai_anh/sao_hay_ra_de_qua_a",
+        "mai_anh/sao_hay_ra_de_qua_a_2",
+        "mai_anh/ngam_mom_vao",
+        "mai_anh/tuong_dai_bang_hoa_ra_ga",
+        "mai_anh/bot_ao_tuong_di_ma",
+        "mai_anh/danh_cau_bang_mieng_hay_sao_ma_lam_mom",
+        "mai_anh/anh_nhac_em"
       ]
     },
     {
@@ -1276,7 +1753,85 @@
         "female_pack/quay_xe_cuc_gat_f",
         "g13_thang_doi_1_0",
         "mai_anh/lat_keo",
-        "mai_anh/host_quay_xe"
+        "mai_anh/host_quay_xe",
+        "mai_anh/ban_do_ha_may_cung",
+        "mai_anh/ban_do_ha_may_cung_2",
+        "mai_anh/cay_the_nho",
+        "mai_anh/cay_the_nho_2",
+        "mai_anh/ninnn",
+        "mai_anh/nghi_gay_tat_may",
+        "mai_anh/dung_thay_hoa_no_ma_ngo_xuan_ve",
+        "mai_anh/chap_cho_may_trai_ma_tuong_minh_hay",
+        "mai_anh/tuyet_doi_dien_anh",
+        "mai_anh/tieu_thuyet_cung_khong_dam_viet_vay",
+        "mai_anh/tieu_thuyet_cung_khong_dam_viet_vay_2",
+        "mai_anh/the_ma_lai_hay",
+        "mai_anh/the_ma_lai_hay_2",
+        "mai_anh/gay_manh_len_ai_so_thi_di_ve",
+        "mai_anh/o_to_cu_van_la_o_to",
+        "mai_anh/dung_lam_ngo_bong_hoa_chua_no",
+        "mai_anh/ngam_mom_vao",
+        "mai_anh/ve_ke_khong_ai_tin",
+        "mai_anh/uong_nham_thuoc_ha",
+        "mai_anh/bot_ao_tuong_di_ma",
+        "mai_anh/chac_chan_ban_do",
+        "mai_anh/su_hoi_sinh_cua_mot_gia_toc"
+      ]
+    },
+    {
+      "id": "level",
+      "priority": 50,
+      "pool": [
+        "mai_anh/dung_thay_hoa_no_ma_ngo_xuan_ve",
+        "mai_anh/chap_cho_may_trai_ma_tuong_minh_hay",
+        "mai_anh/gay_manh_len_ai_so_thi_di_ve",
+        "mai_anh/o_to_cu_van_la_o_to",
+        "mai_anh/cang_det_den_det_luon",
+        "mai_anh/su_hoi_sinh_cua_mot_gia_toc"
+      ]
+    },
+    {
+      "id": "big_lead",
+      "priority": 50,
+      "pool": [
+        "mai_anh/bao_danh_lay_mo_hoi_thoi_ma_em",
+        "mai_anh/danh_vay_doi_no_khoc_do_em",
+        "mai_anh/het_tran_thanh_ly_hop_dong_em_nhe",
+        "mai_anh/het_tran_thanh_ly_hop_dong_em_nhe_2",
+        "mai_anh/xuong_du_bi_di_danh_dam_gi_nua_em",
+        "mai_anh/gay_thi_to_danh_thi_ngoo",
+        "mai_anh/chuyen_qua_pickleball_coi_do_khong",
+        "mai_anh/chuyen_qua_pickleball_coi_do_khong_2",
+        "mai_anh/ca_the_vuot_troi",
+        "mai_anh/ca_the_vuot_troi_2",
+        "mai_anh/trinh_nay_ai_cham",
+        "mai_anh/con_tho_la_con_go",
+        "mai_anh/trung_sinh_toi_vao_chua_quet_la_da",
+        "mai_anh/ua_alo_danh_vay_ai_choi_lai",
+        "mai_anh/ve_que_nuoi_ca_di",
+        "mai_anh/trinh_nay_di_cho_thoi",
+        "mai_anh/tap_them_muoi_nam_nua_nha",
+        "mai_anh/vot_may_trieu_trinh_may_chuc",
+        "mai_anh/do_nghe_full_set_trinh_full_loi",
+        "mai_anh/tuong_dai_bang_hoa_ra_ga",
+        "mai_anh/xin_moi_doan_minh_len_nui",
+        "mai_anh/huong_noi_het_phan_doi",
+        "mai_anh/giay_danh_dach_roi_may_bo_oi"
+      ]
+    },
+    {
+      "id": "trailing",
+      "priority": 50,
+      "pool": [
+        "mai_anh/o_to_cu_van_la_o_to",
+        "mai_anh/quyet_doan_len_em_so_cai_deo_gi",
+        "mai_anh/quyet_doan_len_em_so_cai_deo_gi_2",
+        "mai_anh/dung_lam_ngo_bong_hoa_chua_no",
+        "mai_anh/nhiem_vu_he_thong_go_hoa",
+        "mai_anh/danh_dai_dai_di",
+        "mai_anh/con_tho_la_con_go",
+        "mai_anh/et_o_et",
+        "mai_anh/su_hoi_sinh_cua_mot_gia_toc"
       ]
     },
     {
@@ -1297,7 +1852,36 @@
         "mai_anh/giam_suc_manh_con_tuong_nay",
         "mai_anh/ai_so_thi_di_ve",
         "female_pack/phong_do_dinh_cao_f",
-        "mai_anh/ba_khi_ngut_troi"
+        "mai_anh/ba_khi_ngut_troi",
+        "mai_anh/bao_danh_lay_mo_hoi_thoi_ma_em",
+        "mai_anh/danh_giao_huu_thoi_ma_em",
+        "mai_anh/danh_vay_doi_no_khoc_do_em",
+        "mai_anh/ban_do_ha_may_cung",
+        "mai_anh/ban_do_ha_may_cung_2",
+        "mai_anh/xuong_du_bi_di_danh_dam_gi_nua_em",
+        "mai_anh/chuyen_qua_pickleball_coi_do_khong",
+        "mai_anh/chuyen_qua_pickleball_coi_do_khong_2",
+        "mai_anh/ban_ay_danh_vay_roi_thi_moi_nguoi_ok_di",
+        "mai_anh/ban_ay_danh_vay_roi_thi_moi_nguoi_ok_di_2",
+        "mai_anh/ba_khi_vay_troi",
+        "mai_anh/tuyet_doi_dien_anh",
+        "mai_anh/ca_the_vuot_troi",
+        "mai_anh/ca_the_vuot_troi_2",
+        "mai_anh/nghe_bai_trinh_chua",
+        "mai_anh/trinh_nay_ai_cham",
+        "mai_anh/gi_ghe_vay",
+        "mai_anh/ua_alo_danh_vay_ai_choi_lai",
+        "mai_anh/et_o_et",
+        "mai_anh/uong_nham_thuoc_ha",
+        "mai_anh/dinh_cua_chop",
+        "mai_anh/rong_bay_phuong_mua",
+        "mai_anh/ve_que_nuoi_ca_di",
+        "mai_anh/vot_may_trieu_trinh_may_chuc",
+        "mai_anh/do_nghe_full_set_trinh_full_loi",
+        "mai_anh/dong_doi_hay_gian_diep",
+        "mai_anh/trinh_ao_lang_ma_danh_nhu_world_cup",
+        "mai_anh/chac_chan_ban_do",
+        "mai_anh/giay_danh_dach_roi_may_bo_oi"
       ]
     },
     {
@@ -1314,7 +1898,14 @@
         "female_pack/manh_ho_vo_moi_f",
         "female_pack/khoi_can_ban_cao_nhan_an_the_f",
         "g13_khong_ai_can_noi",
-        "mai_anh/trung_sinh_chac_luon"
+        "mai_anh/trung_sinh_chac_luon",
+        "mai_anh/ba_khi_vay_troi",
+        "mai_anh/tieu_thuyet_cung_khong_dam_viet_vay",
+        "mai_anh/tieu_thuyet_cung_khong_dam_viet_vay_2",
+        "mai_anh/ca_the_vuot_troi",
+        "mai_anh/ca_the_vuot_troi_2",
+        "mai_anh/ve_ke_khong_ai_tin",
+        "mai_anh/giay_danh_dach_roi_may_bo_oi"
       ]
     },
     {
@@ -1337,7 +1928,23 @@
         "mai_anh/sieu_pham",
         "mai_anh/cu_danh_dep",
         "mai_anh/cu_nay_khet",
-        "mai_anh/cu_nay_khet_len_let"
+        "mai_anh/cu_nay_khet_len_let",
+        "mai_anh/than_chua_ma_danh_kieu_do",
+        "mai_anh/da_ai_lam_gi_dau_da_cham_vao_dau",
+        "mai_anh/hen_lam_moi_xui_duoc_nhu_vay",
+        "mai_anh/hen_lam_moi_xui_duoc_nhu_vay_2",
+        "mai_anh/ban_ay_danh_vay_roi_thi_ok_di",
+        "mai_anh/ban_ay_danh_vay_roi_thi_ok_di_2",
+        "mai_anh/nghe_bai_trinh_chua",
+        "mai_anh/the_ma_lai_hay",
+        "mai_anh/the_ma_lai_hay_2",
+        "mai_anh/minh_xin_phep_an_diem_nay_nhe",
+        "mai_anh/hay_vay_ba",
+        "mai_anh/thuyet_hong_ha_ba_tho",
+        "mai_anh/amazing_gut_chop_em",
+        "mai_anh/chua_co_du_wow",
+        "mai_anh/phan_luoi_nha_roi_em_oi",
+        "mai_anh/anh_nhac_em"
       ]
     },
     {
@@ -1360,7 +1967,14 @@
       "pool": [
         "mai_anh/man_nhan",
         "mai_anh/chay_the_nho",
-        "mai_anh/cang_det"
+        "mai_anh/cang_det",
+        "mai_anh/kien_tao_cho_doi_thu_a_em",
+        "mai_anh/ho_suon_the_em_tran_sau_du_bi_nha",
+        "mai_anh/gion_vay_co_nen_khong_troi",
+        "mai_anh/may_danh_cai_gi_vay_may",
+        "mai_anh/may_danh_cai_gi_vay_may_2",
+        "mai_anh/danh_nhu_dang_nhin_ia_vay_ma",
+        "mai_anh/co_cau_vang_tren_san_a"
       ]
     },
     {
@@ -1374,7 +1988,9 @@
         "g14_mo_hang_may_man",
         "g14_diem_dau_tien_hon_roi_do_nha",
         "mai_anh/ai_so_thi_di_ve",
-        "g12_vua_moi_vao_san_da_toe_toat"
+        "g12_vua_moi_vao_san_da_toe_toat",
+        "mai_anh/minh_xin_phep_an_diem_nay_nhe",
+        "mai_anh/anh_nhac_em"
       ]
     },
     {
@@ -1392,8 +2008,58 @@
         "mai_anh/man_nhan",
         "mai_anh/cay_chua_cay_thi_uong_nuoc",
         "mai_anh/danh_nhu_chua_tung_duoc_danh",
-        "mai_anh/ha_ha_ha_ha",
-        "mai_anh/chay_the_nho"
+        "mai_anh/chay_the_nho",
+        "mai_anh/danh_vay_doi_no_khoc_do_em",
+        "mai_anh/kien_tao_cho_doi_thu_a_em",
+        "mai_anh/ho_suon_the_em_tran_sau_du_bi_nha",
+        "mai_anh/cay_the_nho",
+        "mai_anh/cay_the_nho_2",
+        "mai_anh/gay_thi_to_danh_thi_ngoo",
+        "mai_anh/hay_nhan_ga_cai",
+        "mai_anh/than_chua_ma_danh_kieu_do",
+        "mai_anh/da_ai_lam_gi_dau_da_cham_vao_dau",
+        "mai_anh/gion_vay_co_nen_khong_troi",
+        "mai_anh/may_danh_cai_gi_vay_may",
+        "mai_anh/may_danh_cai_gi_vay_may_2",
+        "mai_anh/chuyen_qua_pickleball_coi_do_khong",
+        "mai_anh/chuyen_qua_pickleball_coi_do_khong_2",
+        "mai_anh/sao_hay_ra_de_qua_a",
+        "mai_anh/sao_hay_ra_de_qua_a_2",
+        "mai_anh/hen_lam_moi_xui_duoc_nhu_vay",
+        "mai_anh/hen_lam_moi_xui_duoc_nhu_vay_2",
+        "mai_anh/ban_ay_danh_vay_roi_thi_ok_di",
+        "mai_anh/ban_ay_danh_vay_roi_thi_ok_di_2",
+        "mai_anh/ban_ay_danh_vay_roi_thi_moi_nguoi_ok_di",
+        "mai_anh/ban_ay_danh_vay_roi_thi_moi_nguoi_ok_di_2",
+        "mai_anh/ba_khi_vay_troi",
+        "mai_anh/tuyet_doi_dien_anh",
+        "mai_anh/nghe_bai_trinh_chua",
+        "mai_anh/trinh_nay_ai_cham",
+        "mai_anh/the_ma_lai_hay",
+        "mai_anh/the_ma_lai_hay_2",
+        "mai_anh/minh_xin_phep_an_diem_nay_nhe",
+        "mai_anh/danh_dai_dai_di",
+        "mai_anh/ngam_mom_vao",
+        "mai_anh/danh_nhu_dang_nhin_ia_vay_ma",
+        "mai_anh/hay_vay_ba",
+        "mai_anh/gi_ghe_vay",
+        "mai_anh/thuyet_hong_ha_ba_tho",
+        "mai_anh/amazing_gut_chop_em",
+        "mai_anh/dinh_cua_chop",
+        "mai_anh/rong_bay_phuong_mua",
+        "mai_anh/trinh_nay_di_cho_thoi",
+        "mai_anh/vot_may_trieu_trinh_may_chuc",
+        "mai_anh/do_nghe_full_set_trinh_full_loi",
+        "mai_anh/co_cau_vang_tren_san_a",
+        "mai_anh/dong_doi_hay_gian_diep",
+        "mai_anh/chua_co_du_wow",
+        "mai_anh/kinh_thua_hoi_dong_xet_xu",
+        "mai_anh/huong_noi_het_phan_doi",
+        "mai_anh/cho_nhay_ga_bay",
+        "mai_anh/trinh_ao_lang_ma_danh_nhu_world_cup",
+        "mai_anh/chac_chan_ban_do",
+        "mai_anh/phan_luoi_nha_roi_em_oi",
+        "mai_anh/danh_cau_bang_mieng_hay_sao_ma_lam_mom"
       ]
     },
     {
@@ -1412,7 +2078,9 @@
         "g15_group_minh_du_tu_chua_vay_may_cha",
         "g17_bat_dau_nha",
         "mai_anh/ai_so_thi_di_ve",
-        "mai_anh/com_nuoc_gi_chua_nguoi_dep"
+        "mai_anh/com_nuoc_gi_chua_nguoi_dep",
+        "mai_anh/gay_manh_len_ai_so_thi_di_ve",
+        "mai_anh/chan_bo_may_de"
       ]
     }
   ]

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:voice_counter/features/hype_voice/services/hype_voice_controller.dart';
 import 'package:voice_counter/services/sound_library_service.dart';
 
 SoundLibraryService lib() => SoundLibraryService()
@@ -153,13 +154,16 @@ void main() {
         expect(File('audio_src/hype/${s.id}.mp3').existsSync(), isTrue, reason: '${s.id}: no source to re-level');
       }
     }
-    // Spicy lines stay on the hand-picked band menu, never on automatic moments.
-    for (final t in j['triggers'] as List) {
-      if ((t['id'] as String).startsWith('manual_')) continue;
-      for (final p in t['pool'] as List) {
-        expect(sounds.firstWhere((s) => s.id == p).spicy, isFalse, reason: '$p is spicy in ${t['id']}');
-      }
+    // Spicy lines may sit in automatic pools: playablePool drops them unless
+    // spicy mode is on. Every moment must still have something clean to say.
+    final l = SoundLibraryService()..applyDefaults(j);
+    for (final t in l.triggers) {
+      final clean = l.playablePool(t.id);
+      expect(clean, isNotEmpty, reason: '${t.id} is silent without spicy mode');
+      expect(clean.where((id) => l.sound(id)!.spicy), isEmpty, reason: t.id);
     }
+    // A moment without a condition in code would never play.
+    expect(HypeVoiceController.triggerLabels.keys, containsAll(l.triggers.map((t) => t.id)));
   });
 
   test('bundled beats TTS', () async {
