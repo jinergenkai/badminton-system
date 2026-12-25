@@ -24,6 +24,7 @@ Flutter **đọc được kể cả khi home server tắt**. Backend là nơi **
 | GET | `/api/pickup?session=<id>` | như trên theo buổi (cũ, giữ tương thích) |
 | GET | `/api/board?date=` | bảng xếp sân của ngày: ai có mặt + các sân (4 ô Đỏ1, Đỏ2, Xanh1, Xanh2) |
 | GET | `/api/boards?from=&days=7` | lịch: mỗi ngày số sân đã đặt (`plan` của bảng), giờ, ghi chú, số người |
+| POST | `/api/pairs` | cặp hợp/tránh cho "Tự xếp" `{pass[,a,b,kind]}`; đọc cũng cần mật khẩu, không có bản GET |
 | POST | `/api/board` | lưu bảng `{pass,date,rev,board}` — lệch `rev` → 409 kèm bản server |
 | POST | `/api/rounds` | ghi/sửa/xoá 1 lượt đấu của tab Xếp sân `{pass,round}` — idempotent theo `round.id` |
 | POST | `/api/players/level` | đặt trình độ `{pass,id,level}` (newbie/yeu/tb-yeu/tb/kha/gioi hoặc `""`) → tính lại Elo |

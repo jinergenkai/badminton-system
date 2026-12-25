@@ -11,7 +11,7 @@
 // đọc bảng này để gửi cặp xuống band. Logic thuần ở lib/courts.js (có test).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Alert, Avatar, Box, Button, Card, Checkbox, CircularProgress, Dialog, DialogActions,
+  Alert, Autocomplete, Avatar, Box, Button, Card, Checkbox, CircularProgress, Dialog, DialogActions,
   DialogContent, DialogTitle, IconButton, InputAdornment, List, ListItem, ListItemAvatar,
   ListItemText, Menu, MenuItem, Paper, Snackbar, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from "@mui/material";
@@ -261,6 +261,129 @@ function PlanDialog({ open, onClose, day, plan, onSave }) {
   );
 }
 
+// ---------- cài đặt "Tự xếp" ----------
+const MODE_INFO = {
+  fair: ["Công bằng", "Vừa đổi người vừa cân hai đội. Hợp với đa số buổi."],
+  even: ["Cân kèo", "Hai đội ngang trình nhất có thể. Đổi lại, dễ gặp lại đồng đội cũ hơn."],
+  mix: ["Giao lưu", "Đổi đồng đội và đối thủ nhiều nhất. Đổi lại, kèo có thể lệch hơn."],
+};
+const LATE_INFO = {
+  near: ["Bù gần đủ", "Được ưu tiên tới khi còn kém mọi người khoảng 1 trận."],
+  none: ["Không bù", "Tính từ lúc tới, đánh đều với mọi người từ đó."],
+};
+const KIND_INFO = { like: ["Hợp nhau", "success"], avoid: ["Tránh chung đội", "warning"] };
+
+function Choice({ info, value, onChange }) {
+  return (
+    <>
+      <ToggleButtonGroup size="small" exclusive fullWidth value={value} onChange={(_, v) => v && onChange(v)}>
+        {Object.entries(info).map(([k, [name]]) => <ToggleButton key={k} value={k} sx={{ px: 0.5, whiteSpace: "nowrap" }}>{name}</ToggleButton>)}
+      </ToggleButtonGroup>
+      <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5, mb: 2, minHeight: 36 }}>{info[value][1]}</Typography>
+    </>
+  );
+}
+
+function RulesDialog({ open, onClose, day, rules, onRules, pairs, onPair, onRetry, list, present, nameOf }) {
+  const [show, setShow] = useState(false); // gấp sẵn: người đứng cạnh nhìn vào không thấy ngay
+  const [draft, setDraft] = useState({ a: null, b: null, kind: "avoid" });
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (open) { setShow(false); setDraft({ a: null, b: null, kind: "avoid" }); } }, [open]);
+  // cùng cách lọc với "Ai tới": người đã ẩn trong Tiền cầu không hiện; đang tải sổ thì để trống
+  const [att, setAtt] = useState(undefined);
+  useEffect(() => { if (open) loadBookRO().then((b) => setAtt(b?.sessions.length ? attendance(b) : null)); }, [open]);
+  const people = useMemo(() => {
+    if (att === undefined) return [];
+    const { main, rest, off } = pickList(list, att, "recent", present);
+    return [...main, ...rest, ...off.filter((p) => present.has(p.id))];
+  }, [list, att, present]);
+  const save = async (x) => { setBusy(true); const ok = await onPair(x); setBusy(false); return ok; };
+  const who = (k, label) => (
+    <Autocomplete size="small" options={people.filter((p) => p.id !== draft[k === "a" ? "b" : "a"]?.id)} value={draft[k]} onChange={(_, v) => setDraft((d) => ({ ...d, [k]: v }))}
+      getOptionLabel={(p) => p.name} getOptionKey={(p) => p.id} isOptionEqualToValue={(x, y) => x.id === y.id} noOptionsText="Không có ai"
+      renderInput={(params) => <TextField {...params} label={label} />} sx={{ flex: "1 1 0", minWidth: 0 }} />
+  );
+  return (
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs" PaperProps={{ sx: { m: 2, width: "calc(100% - 32px)" } }}>
+      <DialogTitle sx={{ pb: 1 }}>Cài đặt tự xếp
+        <Typography variant="body2" color="text.secondary">Áp dụng cho {C.dayLabel(day)}. Ngày mới bắt đầu lại từ Công bằng.</Typography>
+      </DialogTitle>
+      <DialogContent>
+        <SectionLabel>Kiểu buổi</SectionLabel>
+        <Choice info={MODE_INFO} value={rules.mode} onChange={(mode) => onRules({ ...rules, mode })} />
+        <SectionLabel>Người tới trễ</SectionLabel>
+        <Choice info={LATE_INFO} value={rules.late} onChange={(late) => onRules({ ...rules, late })} />
+        <Button fullWidth color="inherit" variant="outlined" onClick={() => setShow((x) => !x)} aria-expanded={show}
+          endIcon={<Iconify icon={show ? "solar:alt-arrow-up-bold" : "solar:alt-arrow-down-bold"} width={16} />} sx={{ justifyContent: "space-between" }}>
+          Cặp hợp / tránh{pairs ? ` · ${pairs.length}` : ""}
+        </Button>
+        {show && (
+          <Box sx={{ mt: 1.5 }}>
+            <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 1 }}>Dùng cho mọi ngày. Chỉ người mở khoá quản trị mới thấy.</Typography>
+            {!pairs && <Alert severity="warning" action={<Button size="small" color="inherit" onClick={onRetry}>Tải lại</Button>}>Chưa tải được danh sách cặp.</Alert>}
+            {pairs?.map((x) => (
+              <Stack key={x.a + "|" + x.b} direction="row" alignItems="center" spacing={1} sx={{ py: 0.25 }}>
+                <Typography variant="body2" sx={{ flexGrow: 1, minWidth: 0 }}>{nameOf(x.a)} + {nameOf(x.b)}</Typography>
+                <Label color={KIND_INFO[x.kind][1]}>{KIND_INFO[x.kind][0]}</Label>
+                <IconButton size="small" disabled={busy} aria-label={`Bỏ cặp ${nameOf(x.a)} và ${nameOf(x.b)}`} onClick={() => save({ a: x.a, b: x.b, kind: "" })}><Iconify icon="solar:trash-bin-trash-bold" width={16} /></IconButton>
+              </Stack>
+            ))}
+            {pairs && (
+              <>
+                <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>{who("a", "Người 1")}{who("b", "Người 2")}</Stack>
+                <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+                  <ToggleButtonGroup size="small" exclusive value={draft.kind} onChange={(_, v) => v && setDraft((d) => ({ ...d, kind: v }))} sx={{ flexGrow: 1 }}>
+                    {Object.entries(KIND_INFO).map(([k, [name]]) => <ToggleButton key={k} value={k} sx={{ flexGrow: 1, px: 0.5, whiteSpace: "nowrap" }}>{name}</ToggleButton>)}
+                  </ToggleButtonGroup>
+                  <Button variant="contained" disabled={busy || !draft.a || !draft.b}
+                    onClick={async () => { if (await save({ a: draft.a.id, b: draft.b.id, kind: draft.kind })) setDraft((d) => ({ ...d, a: null, b: null })); }}>Thêm</Button>
+                </Stack>
+              </>
+            )}
+          </Box>
+        )}
+      </DialogContent>
+      <DialogActions><Button onClick={onClose}>Xong</Button></DialogActions>
+    </Dialog>
+  );
+}
+
+// ---------- phông cầu: đếm ngược chung cho mọi máy (giờ hết lưu trong board.warm) ----------
+function WarmUp({ until, canStart, isAdmin, onSet, onEnd }) {
+  const [t, setT] = useState(Date.now());
+  const [anchor, setAnchor] = useState(null);
+  const end = C.vnTime(until);
+  const left = end == null ? null : Math.ceil((end - t) / 1000);
+  const running = left != null && left > 0;
+  const fired = useRef(null);
+  useEffect(() => {
+    if (end == null) return undefined;
+    setT(Date.now());
+    const id = setInterval(() => setT(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [end]);
+  useEffect(() => { // chỉ báo nếu máy này thấy đồng hồ chạy về 0, mở trang sau đó thì thôi
+    if (running) fired.current = end;
+    else if (end != null && fired.current === end) { fired.current = null; onEnd(); }
+  }, [running, end]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (end == null && !(isAdmin && canStart)) return null;
+  const set = (min) => { setAnchor(null); onSet(min ? C.vnIso((running ? end : Date.now()) + min * 60e3) : ""); };
+  return (
+    <>
+      <Button size="small" color={end == null ? "inherit" : running ? "info" : "warning"} variant={end == null ? "text" : "contained"} disableElevation
+        onClick={isAdmin ? (e) => setAnchor(e.currentTarget) : undefined} startIcon={<Iconify icon="solar:clock-circle-bold" width={14} />}
+        sx={{ py: 0, px: 0.75, minHeight: 26, fontSize: 12, whiteSpace: "nowrap", flexShrink: 0, fontVariantNumeric: "tabular-nums", ...(end == null && { color: "text.secondary" }) }}>
+        {end == null ? "Phông cầu" : running ? `Phông ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : "Hết giờ phông"}
+      </Button>
+      <Menu anchorEl={anchor} open={!!anchor} onClose={() => setAnchor(null)}>
+        {!running && [5, 7, 10].map((m) => <MenuItem key={m} onClick={() => set(m)}>{end == null ? `Phông ${m} phút` : `Thêm ${m} phút`}</MenuItem>)}
+        {running && <MenuItem onClick={() => set(2)}>Thêm 2 phút</MenuItem>}
+        {end != null && <MenuItem onClick={() => set(0)}>Vào trận luôn</MenuItem>}
+      </Menu>
+    </>
+  );
+}
+
 // ---------- dialog lịch sử trận trong ngày ----------
 function HistoryDialog({ open, onClose, history, nameOf, isAdmin, onWinner, onDelete }) {
   const team = (h, side) => {
@@ -461,6 +584,7 @@ export default function Pickup() {
   const [cal, setCal] = useState({}); // ngày -> {people, courts, time, note}
   const [openCal, setOpenCal] = useState(false);
   const [openPlan, setOpenPlan] = useState(false);
+  const [openRules, setOpenRules] = useState(false);
   const loadMonth = useCallback((ym) => {
     const days = C.monthCells(ym).filter(Boolean);
     return api.getCalendar(days[0], days.length).then((l) => setCal((c) => ({ ...c, ...Object.fromEntries(l.map((d) => [d.date, d])) }))).catch(() => {});
@@ -560,6 +684,15 @@ export default function Pickup() {
     },
   });
 
+  // ----- cặp hợp / tránh: chỉ tải khi đã mở khoá, không lưu lại trên máy -----
+  const [pairs, setPairs] = useState(null); // null = chưa tải được
+  const loadPairs = useCallback(() => api.pairs(auth.passRef.current).then(setPairs, () => {}), [auth.passRef]);
+  useEffect(() => { setPairs(null); if (isAdmin) loadPairs(); }, [isAdmin, loadPairs]);
+  const onPair = async (x) => {
+    try { setPairs(await api.pairs(auth.passRef.current, x)); return true; } catch (e) { setToast("Chưa lưu được: " + (e.message || e)); return false; }
+  };
+  const pairOf = useMemo(() => C.pairRules(pairs || []), [pairs]);
+
   // ----- dữ liệu dẫn xuất -----
   const [levels, setLevels] = useState({}); // id -> trình vừa chạm, server chưa xác nhận
   const view = useMemo(() => {
@@ -571,7 +704,7 @@ export default function Pickup() {
   const present = useMemo(() => new Set(board?.present || []), [board]);
   const busy = useMemo(() => (board ? C.onCourtIds(board) : new Set()), [board]);
   // đúng thứ tự máy sẽ gọi: 4 người đầu là 4 người "Tự xếp" đưa vào sân trống
-  const tray = useMemo(() => (board && view ? C.callOrder(board, view.pickup, now, { history: view.history, salt: day }) : []), [board, view, now, day]);
+  const tray = useMemo(() => (board && view ? C.callOrder(board, view.pickup, now, { history: view.history, salt: day, pairs: pairOf }) : []), [board, view, now, day, pairOf]);
   const courtIdx = board ? Math.min(ci, board.courts.length - 1) : 0;
 
   // ----- thao tác -----
@@ -596,7 +729,8 @@ export default function Pickup() {
   const onAuto = (c) => {
     if (tray.length === 0) { setToast("Không còn ai đang chờ — tick thêm người ở \"Hôm nay ai tới\"."); return; }
     tried.current[c] = new Set();
-    update((b) => C.autoFill(b, c, view.pickup, Date.now(), { history: view.history, salt: day }));
+    update((b) => C.autoFill(b, c, view.pickup, Date.now(), { history: view.history, salt: day, pairs: pairOf }));
+    if (!pairs) { loadPairs(); setToast("Chưa tải được cài đặt cặp đôi nên lượt này chưa tính tới."); }
     setSel(null);
   };
   // "Xếp lại": mỗi lần bấm ra một cách khác; có hoàn tác vì sân có thể đang đánh dở
@@ -611,7 +745,7 @@ export default function Pickup() {
     const old = cur.courts[c].slots;
     const avoid = (tried.current[c] ||= new Set());
     avoid.add(C.lineupKey(old));
-    const next = C.reshuffle(cur, c, view.pickup, Date.now(), { history: view.history, avoid, salt: day });
+    const next = C.reshuffle(cur, c, view.pickup, Date.now(), { history: view.history, avoid, salt: day, pairs: pairOf });
     const k = C.lineupKey(next.courts[c].slots);
     if (avoid.has(k)) tried.current[c] = new Set([k]); // hết cách mới -> bắt đầu vòng lại
     update(() => next);
@@ -624,7 +758,7 @@ export default function Pickup() {
     if (!r) return;
     const slots = cur.courts[c].slots;
     putRound(r);
-    update((b) => C.clearCourt(b, c));
+    update((b) => ({ ...C.clearCourt(b, c), warm: "" }));
     tried.current[c] = new Set();
     setSel(null); setNow(Date.now());
     setToast("Đã ghi trận. Ai thắng?", {
@@ -713,6 +847,7 @@ export default function Pickup() {
 
   const isToday = day === today;
   const plan = board?.plan || NO_PLAN;
+  const rules = C.rulesOf(board);
   // ngày đang mở lấy số từ bảng trên màn hình (vừa tick là đổi), ngày khác lấy từ server
   const infoOf = (d) => (d === day && board ? { people: board.present.length, ...plan } : cal[d] || { people: 0, ...NO_PLAN });
   const goDay = (d) => {
@@ -752,20 +887,31 @@ export default function Pickup() {
           </IconButton>
         </Stack>
         {/* sân đã đặt của riêng ngày đang xem */}
-        {board && (isAdmin || plan.courts > 0 || plan.time || plan.note) && (
+        {board && (isAdmin || plan.courts > 0 || plan.time || plan.note || board.warm) && (
+          <Stack direction="row" alignItems="center" spacing={0.25}>
           <Box component={isAdmin ? "button" : "div"} type={isAdmin ? "button" : undefined} onClick={isAdmin ? () => setOpenPlan(true) : undefined}
-            sx={{ font: "inherit", border: 0, bgcolor: "transparent", width: 1, display: "flex", alignItems: "center", gap: 0.5, px: 1, pb: 0.25, minHeight: 26, color: "text.secondary", cursor: isAdmin ? "pointer" : "default", textAlign: "left" }}>
+            sx={{ font: "inherit", border: 0, bgcolor: "transparent", flex: "1 1 0", minWidth: 0, display: "flex", alignItems: "center", gap: 0.5, px: 1, minHeight: 26, color: "text.secondary", cursor: isAdmin ? "pointer" : "default", textAlign: "left" }}>
             <Typography variant="caption" noWrap sx={{ minWidth: 0 }}>
               {plan.courts || plan.time || plan.note ? [plan.courts ? `Đã đặt ${plan.courts} sân` : "", plan.time, plan.note].filter(Boolean).join(" · ") : "Ghi sân đã đặt"}
             </Typography>
             {isAdmin && <Iconify icon="solar:pen-bold" width={13} sx={{ flexShrink: 0 }} />}
           </Box>
+          {isToday && ready && <WarmUp until={board.warm} canStart={view.history.length === 0} isAdmin={isAdmin} onSet={(warm) => update((b) => ({ ...b, warm }))}
+            onEnd={() => { setToast("Hết giờ phông cầu, vào trận thôi!"); try { navigator.vibrate?.([300, 150, 300]); } catch { /* */ } }} />}
+          {isAdmin && (
+            <Button size="small" color="inherit" onClick={() => setOpenRules(true)} aria-label={`Cài đặt tự xếp, đang là ${MODE_INFO[rules.mode][0]}`} startIcon={<Iconify icon="solar:settings-bold-duotone" width={14} />}
+              sx={{ py: 0, px: 0.75, minHeight: 26, fontSize: 12, whiteSpace: "nowrap", flexShrink: 0, color: rules.mode === "fair" ? "text.secondary" : "primary.main" }}>{MODE_INFO[rules.mode][0]}</Button>
+          )}
+          </Stack>
         )}
       </Card>
 
       <MonthDialog open={openCal} onClose={() => setOpenCal(false)} day={day} today={today} infoOf={infoOf} onMonth={loadMonth}
         onPick={(d) => { setOpenCal(false); if (d !== day) goDay(d); }} />
       <PlanDialog open={openPlan} onClose={() => setOpenPlan(false)} day={day} plan={plan} onSave={(p) => update((b) => C.setPlan(b, p))} />
+      {board && isAdmin && <RulesDialog open={openRules} onClose={() => setOpenRules(false)} day={day} rules={rules} onRules={(r) => { tried.current = {}; update((b) => ({ ...b, rules: r })); }}
+        pairs={pairs} onPair={onPair} onRetry={loadPairs} nameOf={nameOf}
+        list={view?.pickup || []} present={present} />}
 
       {err && (
         <Alert severity="warning">

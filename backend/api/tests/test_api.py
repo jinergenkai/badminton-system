@@ -548,6 +548,34 @@ class TestBoard(Base):
             self.assertEqual(http("POST", "/api/board", {"pass": PASS, "date": TODAY, "rev": 2,
                                                          "board": self.board(seen=bad)})[0], 400, bad)
 
+    def test_rules_and_warmup(self):
+        save = lambda rev, **k: http("POST", "/api/board", {"pass": PASS, "date": TODAY, "rev": rev, "board": self.board(**k)})
+        st, j = save(0, rules={"mode": "even"}, warm=TODAY + "T19:07:00")
+        self.assertEqual((st, j["board"]["rules"], j["board"]["warm"]), (200, {"mode": "even", "late": "near"}, TODAY + "T19:07:00"))
+        j = save(1)[1]                                       # bản web cũ lưu không kèm -> giữ
+        self.assertEqual((j["board"]["rules"]["mode"], j["board"]["warm"]), ("even", TODAY + "T19:07:00"))
+        self.assertEqual(save(2, warm="")[1]["board"]["warm"], "")
+        for bad in ({"rules": {"mode": "x"}}, {"rules": [1]}, {"rules": {"late": ["near"]}}, {"warm": "lát nữa"}):
+            self.assertEqual(save(3, **bad)[0], 400, bad)
+
+    def test_pairs_admin_only(self):
+        ids = [p["id"] for p in http("GET", "/api/roster")[1]["players"]][:3]
+        a, b = sorted(ids[:2])
+        post = lambda **k: http("POST", "/api/pairs", k)
+        st, j = post(**{"pass": PASS, "a": b, "b": a, "kind": "avoid"})
+        self.assertEqual((st, j["pairs"]), (200, [{"a": a, "b": b, "kind": "avoid"}]))
+        self.assertEqual(post(**{"pass": PASS})[1]["pairs"], j["pairs"])
+        for p in ({}, {"pass": "sai"}, {"pass": "sai", "a": a, "b": b, "kind": ""}):
+            st, j = post(**p)
+            self.assertEqual((st, "pairs" in j), (401, False))
+        self.assertEqual(http("GET", "/api/pairs")[0], 404)
+        for path in ("/api/board?date=" + TODAY, "/api/pickup?date=" + TODAY, "/api/roster", "/api/ranking", "/api/profile?id=" + a):
+            self.assertNotIn("avoid", json.dumps(http("GET", path)[1]), path)
+        for bad in ((a, a, "like"), (a, "khong-co", "like"), (a, b, "ghet")):
+            self.assertEqual(post(**{"pass": PASS, "a": bad[0], "b": bad[1], "kind": bad[2]})[0], 400, bad)
+        self.assertEqual(post(**{"pass": PASS, "a": a, "b": b, "kind": "like"})[1]["pairs"][0]["kind"], "like")
+        self.assertEqual(post(**{"pass": PASS, "a": a, "b": b, "kind": ""})[1]["pairs"], [])
+
     def test_last_ended_for_wait_time(self):
         http("POST", "/api/sync/matches", {"matches": [match("t1", ["m0", "m1"], ["m2", "m3"], 21, 10, TODAY, "18:00")]})
         by = {p["id"]: p for p in http("GET", "/api/pickup?date=" + TODAY)[1]["pickup"]}

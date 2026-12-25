@@ -96,6 +96,9 @@ export const api = {
   // Lượt đấu của tab Xếp sân (xem courts.makeRound). Gửi lại cùng id = sửa, deleted:true = xoá.
   saveRound: (pass, round) => (API_BASE ? jpost(`${API_BASE}/api/rounds`, { pass, round }) : Promise.reject(new Error("cần VITE_API_BASE"))),
 
+  // Cặp hợp / tránh cho "Tự xếp" — chỉ quản trị đọc được. Không truyền pair = chỉ đọc.
+  pairs: (pass, pair) => (API_BASE ? jpost(`${API_BASE}/api/pairs`, { pass, ...pair }).then((j) => j.pairs || []) : Promise.reject(new Error("cần VITE_API_BASE"))),
+
   // ----- Trình độ (Elo khởi điểm) -----
   // Hồ sơ 1 người (trận + Elo trước/sau). Không có backend -> lỗi, UI hiện phần sổ tiền.
   getProfile: (id) => (API_BASE ? jget(`${API_BASE}/api/profile?id=${encodeURIComponent(id)}`) : Promise.reject(new Error("cần VITE_API_BASE"))),

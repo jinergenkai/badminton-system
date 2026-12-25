@@ -74,6 +74,58 @@ test("khay chờ: 4 người đầu đúng là 4 người Tự xếp gọi", () 
   }
 });
 
+test("kiểu buổi: cân kèo lệch Elo ít hơn, giao lưu ít lặp cặp hơn, số trận vẫn đều", () => {
+  const play = (mode, salt) => {
+    const elos = [850, 1200, 950, 1050, 850, 1200, 1000, 950, 1050, 850];
+    const counts = { matches: 0, history: [], pickup: elos.map((e, i) => P("p" + i, e, 0)) }, rounds = [];
+    let b = { present: counts.pickup.map((p) => p.id), courts: [C.emptyCourt(0)], rules: { mode } }, diff = 0;
+    for (let g = 0; g < 15; g++) {
+      const now = NOW + g * 15 * 60e3, v = C.mergeRounds(counts, rounds);
+      b = C.autoFill(b, 0, v.pickup, now, { history: v.history, salt });
+      const e = b.courts[0].slots.map((id) => elos[id.slice(1)]);
+      diff += Math.abs(e[0] + e[1] - e[2] - e[3]);
+      rounds.push(C.makeRound(b, 0, "2026-11-23", "r" + g, now + 15 * 60e3));
+      b = C.clearCourt(b, 0);
+    }
+    const g = C.mergeRounds(counts, rounds).pickup.map((p) => p.played);
+    const duos = rounds.flatMap((r) => [r.team_a, r.team_b].map((t) => [...t].sort().join()));
+    return { diff, repeat: duos.length - new Set(duos).size, spread: Math.max(...g) - Math.min(...g) };
+  };
+  const [fair, even, mix] = ["fair", "even", "mix"].map((m) => Array.from({ length: 10 }, (_, i) => play(m, "s" + i)) // gộp 10 buổi cho khỏi may rủi
+    .reduce((a, b) => ({ diff: a.diff + b.diff, repeat: a.repeat + b.repeat, spread: Math.max(a.spread, b.spread) })));
+  assert.ok(even.diff < fair.diff, `${even.diff} < ${fair.diff}`);
+  assert.ok(mix.repeat <= fair.repeat, `${mix.repeat} <= ${fair.repeat}`);
+  for (const x of [fair, even, mix]) assert.ok(x.spread <= 2);
+});
+
+test("cặp tránh không chung đội dù bấm Xếp lại bao nhiêu lần; cặp hợp được ghép trước", () => {
+  const ps = ["a", "b", "c", "d", "e"].map((id) => P(id, 1000, 0));
+  const pairs = C.pairRules([{ a: "b", b: "a", kind: "avoid" }, { a: "c", b: "a", kind: "like" }]);
+  const same = (s, x, y) => [s.slice(0, 2), s.slice(2)].some((t) => t.includes(x) && t.includes(y));
+  let b = { present: ps.map((p) => p.id), courts: [C.emptyCourt(0)] };
+  const avoid = new Set();
+  for (let i = 0; i < 25; i++) {
+    b = C.reshuffle(b, 0, ps, NOW, { salt: "x", pairs, avoid });
+    const s = b.courts[0].slots;
+    assert.ok(!same(s, "a", "b"), s.join());
+    if (i === 0 && s.includes("a") && s.includes("c")) assert.ok(same(s, "a", "c"));
+    avoid.add(C.lineupKey(s));
+  }
+  assert.ok(avoid.size > 5);
+  // hết đường tránh (a ghét cả 3 người còn lại) thì vẫn xếp được
+  const all = C.pairRules(["b", "c", "d"].map((x) => ({ a: "a", b: x, kind: "avoid" })));
+  const four = C.autoFill({ present: ["a", "b", "c", "d"], courts: [C.emptyCourt(0)] }, 0, ps, NOW, { pairs: all });
+  assert.ok(four.courts[0].slots.every(Boolean));
+});
+
+test("luật không bù: người tới trễ tính như đã đánh đủ mức trung bình lúc tới", () => {
+  const history = ["19:15", "19:30", "19:45"].map((t) => R("S1", t, "a", "b", "c", "d"));
+  const o = { history, seen: { z: { in: "2026-11-23T19:45:00" } }, present: ["a", "b", "c", "d", "z"] };
+  assert.equal(rank(["z"], "19:50", { ...o, late: "near" })[0].games, 1);
+  assert.equal(rank(["z"], "19:50", { ...o, late: "none" })[0].games, 3);
+  assert.deepEqual(C.rulesOf({ rules: { mode: "mix" } }), { mode: "mix", late: "near" });
+});
+
 test("nhãn giờ chờ", () => {
   assert.equal(C.waitLabel(people[1], NOW), "chờ 40'");
   assert.equal(C.waitLabel(people[2], NOW), "chưa đánh");

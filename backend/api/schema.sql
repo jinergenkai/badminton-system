@@ -61,7 +61,7 @@ CREATE INDEX IF NOT EXISTS idx_mp_match ON match_players(match_id);
 -- Sau này phone đọc bảng này để gửi cặp xuống band.
 CREATE TABLE IF NOT EXISTS boards (
   day        TEXT PRIMARY KEY,            -- YYYY-MM-DD giờ VN
-  data       TEXT NOT NULL,               -- {"present":[id..],"courts":[{"name","slots":[4]}],"plan"?:{"courts","time","note"},"seen"?:{id:{"in","out"}}}
+  data       TEXT NOT NULL,               -- {"present":[id..],"courts":[{"name","slots":[4]}],"plan"?:{"courts","time","note"},"seen"?:{id:{"in","out"}},"rules"?:{"mode","late"},"warm"?:giờ hết phông cầu}
   rev        INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -81,3 +81,12 @@ CREATE TABLE IF NOT EXISTS rounds (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_rounds_day ON rounds(day);
+
+-- Cặp hợp / tránh xếp chung đội cho "Tự xếp". NHẠY CẢM: chỉ trả khi có mật khẩu quản trị,
+-- không được lọt vào bất kỳ GET nào (board, pickup, roster, ranking...).
+CREATE TABLE IF NOT EXISTS pairs (
+  a    TEXT NOT NULL,                     -- a < b
+  b    TEXT NOT NULL,
+  kind TEXT NOT NULL,                     -- 'like' | 'avoid'
+  PRIMARY KEY (a, b)
+);

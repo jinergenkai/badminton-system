@@ -49,7 +49,12 @@ const REST_GAP = 5 * MIN;    // vào lại sân trong chừng này kể từ lú
 const USUAL_GAME = 15 * MIN; // không biết giờ bắt đầu thì coi trận dài chừng này
 const LONG_GAME = 25 * MIN;
 const REJOIN = 10 * MIN;     // bỏ tick rồi tick lại trong chừng này = bấm nhầm, không tính là mới tới
-export const LATE_GAP = 1;   // người tới trễ được đánh bù tới khi còn kém mức chung chừng này trận
+
+/** Luật "Tự xếp" theo ngày: board.rules = {mode, late}. Thiếu = DEFAULT_RULES. */
+export const DEFAULT_RULES = { mode: "fair", late: "near" };
+export const rulesOf = (board) => ({ ...DEFAULT_RULES, ...board?.rules });
+/** Người tới trễ được đánh bù tới khi còn kém mức chung chừng này trận. */
+const LATE_GAP = { near: 1, none: Infinity };
 
 /** Số giả ngẫu nhiên nhưng cố định trong ngày: hoà hết thì bốc thăm, không theo ABC. */
 function lot(id, salt) {
@@ -74,14 +79,15 @@ function timeline(history) {
 /**
  * Xếp hạng người đang chờ. Trả [{p, games, streak, wait}] — ai đứng trước được gọi trước:
  *  1. ÍT TRẬN hơn trước. `games` = số trận đã đánh, cộng thêm:
- *     - tới trễ: tối đa LATE_GAP trận -> được đánh bù gần bằng mọi người chứ không vượt lên;
+ *     - tới trễ: tối đa LATE_GAP trận -> được đánh bù gần bằng mọi người chứ không vượt lên
+ *       (luật "không bù": tính như đã đánh đủ mức trung bình lúc tới);
  *     - đánh liền từ 2 trận: +1 cho mỗi trận liền từ trận thứ 2 -> nhường người đã nghỉ.
  *  2. Bằng nhau: ai CHỜ LÂU hơn, tính từ lúc kết thúc trận gần nhất của họ. Chưa đánh thì
  *     tính từ lúc tới; ai tới trước trận đầu tiên (kể cả lúc phông cầu) đều coi như tới cùng lúc.
  *  3. Vẫn bằng: bốc thăm theo ngày.
  * seen = board.seen: { id: {in, out} } giờ tick có mặt. Thiếu -> coi như có mặt từ đầu.
  */
-export function rankWaiting(list, nowMs = Date.now(), { history = [], seen = {}, present = null, salt = "" } = {}) {
+export function rankWaiting(list, nowMs = Date.now(), { history = [], seen = {}, present = null, salt = "", late: lateRule = "near" } = {}) {
   const tl = timeline(history);
   const opened = tl.length ? Math.min(...tl.map((x) => x.start)) : nowMs;
   const inAt = (id) => Math.max(opened, vnTime(seen[id]?.in) ?? opened);
@@ -94,7 +100,7 @@ export function rankWaiting(list, nowMs = Date.now(), { history = [], seen = {},
     if (came > opened) {
       const others = crowd.filter((id) => id !== p.id && inAt(id) < came);
       const avg = others.length ? others.reduce((n, id) => n + before(id, came), 0) / others.length : 0;
-      late = Math.min(LATE_GAP, Math.max(0, avg - before(p.id, came)));
+      late = Math.min(LATE_GAP[lateRule], Math.max(0, avg - before(p.id, came)));
     }
     let streak = 0;
     for (let k = mine.length - 1, next = nowMs; k >= 0 && next - mine[k].end <= REST_GAP; k--) { streak++; next = mine[k].start; }
@@ -169,12 +175,24 @@ const MUST = 2;          // 2 người đầu hàng chờ LUÔN được vào ->
 const JUMP_COST = 5;     // giá cho mỗi suất "chen" (bỏ qua người chờ lâu hơn)
 const PLAYED_COST = 4;   // ... và cho mỗi trận người chen nhiều hơn người bị bỏ qua
 const TIRED_COST = 4;    // chọn người đang đánh liền: giá cho mỗi trận liền từ trận thứ 2
-const MET_COST = 2;      // hai người đã ở chung sân k lần -> k² × giá
-const PARTNER_COST = 10; // đã là đồng đội k lần
-const OPP_COST = 3;      // đã là đối thủ k lần
-const ELO_PER_POINT = 20; // lệch 20 Elo = 1 điểm
+// Kiểu buổi. met: hai người đã ở chung sân k lần -> k² × giá · partner/opp: đã là đồng đội /
+// đối thủ k lần · elo: lệch bấy nhiêu Elo = 1 điểm · pickElo: có xét độ cân khi CHỌN người.
+// Kiểu nào cũng giữ rankWaiting + MUST -> số trận vẫn đều, chỉ khác cách ghép.
+const MODES = {
+  fair: { met: 2, partner: 10, opp: 3, elo: 20, pickElo: false },
+  even: { met: 1, partner: 4, opp: 1, elo: 8, pickElo: true },
+  mix: { met: 5, partner: 16, opp: 6, elo: 60, pickElo: false },
+};
+const LIKE_BONUS = 12;   // cặp "hợp": được ghép chung đội trước, lặp vài lần thì vẫn đổi
+const AVOID_COST = 1000; // cặp "tránh": chỉ chung đội khi không còn cách nào khác
 
 const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+
+/** [{a, b, kind:"like"|"avoid"}] -> tra nhanh. Chỉ trang quản trị có danh sách này. */
+export function pairRules(list = []) {
+  const m = new Map(list.map((x) => [pairKey(x.a, x.b), x.kind]));
+  return (a, b) => m.get(pairKey(a, b)) || "";
+}
 
 /** Đếm đồng đội / đối thủ từ lịch sử [{team_a:[..], team_b:[..]}]. */
 export function pairCounts(history = []) {
@@ -195,7 +213,7 @@ export function pairCounts(history = []) {
 export function waitingOrder(board, people, nowMs, { history = [], salt = "" } = {}) {
   const busy = onCourtIds(board);
   return rankWaiting(people.filter((p) => board.present.includes(p.id) && !busy.has(p.id)), nowMs,
-    { history, salt, seen: board.seen, present: board.present });
+    { history, salt, seen: board.seen, present: board.present, late: rulesOf(board).late });
 }
 
 /**
@@ -226,11 +244,14 @@ const perms = (arr) => (arr.length <= 1 ? [arr]
  * Tự xếp sân ci từ khay (người có mặt, chưa ở sân nào). Hai bước tách rời:
  *  1. CHỌN ai vào: theo rankWaiting; có thể đổi vài suất để khỏi lặp lại đúng nhóm cũ.
  *     Elo không tham gia bước này.
- *  2. CHIA cặp: ít lặp đồng đội/đối thủ + lệch Elo ít nhất.
+ *     (trừ kiểu "cân kèo": chọn luôn nhóm chia được hai đội ngang nhau).
+ *  2. CHIA cặp: ít lặp đồng đội/đối thủ + lệch Elo ít nhất, nặng nhẹ theo board.rules.mode.
+ * pairs = pairRules(...): cặp "tránh" không bao giờ chung đội nếu còn cách khác.
  * Sân đã có vài người thì giữ nguyên họ, chỉ lấp ô trống. Thiếu người thì lấp được bao
  * nhiêu hay bấy nhiêu. avoid = Set các lineupKey đã đưa ra (nút "Xếp lại") -> lấy cách kế tiếp.
  */
-export function autoFill(board, ci, people, nowMs = Date.now(), { history = [], avoid = null, salt = "" } = {}) {
+export function autoFill(board, ci, people, nowMs = Date.now(), { history = [], avoid = null, salt = "", pairs = () => "" } = {}) {
+  const W = MODES[rulesOf(board).mode] || MODES.fair;
   const ranked = waitingOrder(board, people, nowMs, { history, salt });
   const tray = ranked.map((x) => x.p);
   const info = new Map(ranked.map((x) => [x.p.id, x]));
@@ -249,9 +270,12 @@ export function autoFill(board, ci, people, nowMs = Date.now(), { history = [], 
   const pool = tray.slice(must.length, POOL);
   const fixed = court.slots.filter(Boolean);
 
-  const splitCost = ([a, b, c, d]) => PARTNER_COST * (n.partner(a, b) + n.partner(c, d))
-    + OPP_COST * (n.opp(a, c) + n.opp(a, d) + n.opp(b, c) + n.opp(b, d))
-    + Math.abs(e(a) + e(b) - e(c) - e(d)) / ELO_PER_POINT;
+  const eloCost = ([a, b, c, d]) => Math.abs(e(a) + e(b) - e(c) - e(d)) / W.elo;
+  const clashes = ([a, b, c, d]) => (pairs(a, b) === "avoid") + (pairs(c, d) === "avoid");
+  const splitCost = (s) => W.partner * (n.partner(s[0], s[1]) + n.partner(s[2], s[3]))
+    + W.opp * (n.opp(s[0], s[2]) + n.opp(s[0], s[3]) + n.opp(s[1], s[2]) + n.opp(s[1], s[3]))
+    + eloCost(s) + AVOID_COST * clashes(s)
+    - LIKE_BONUS * ((pairs(s[0], s[1]) === "like") + (pairs(s[2], s[3]) === "like"));
 
   const options = combos(pool, need - must.length).map((rest) => {
     const pick = [...must, ...rest];
@@ -261,26 +285,25 @@ export function autoFill(board, ci, people, nowMs = Date.now(), { history = [], 
     jumped.forEach((p, i) => { cost += PLAYED_COST * Math.max(0, info.get(p.id).games - info.get(skipped[i].id).games); });
     for (const p of pick) cost += TIRED_COST * Math.max(0, info.get(p.id).streak - 1);
     const ids = [...fixed, ...pick.map((p) => p.id)];
-    for (const [a, b] of combos(ids, 2)) cost += MET_COST * n.met(a, b) ** 2;
-    return { pick, cost };
-  }).sort((x, y) => x.cost - y.cost); // sort ổn định: hoà thì giữ thứ tự ưu tiên
-
-  let first = null;
-  for (const { pick } of options) {
+    for (const [a, b] of combos(ids, 2)) cost += W.met * n.met(a, b) ** 2;
     const seen = new Set();
     const lineups = perms(pick).map(fill)
       .filter((s) => { const k = lineupKey(s); return !seen.has(k) && seen.add(k); })
       .map((s) => ({ s, c: splitCost(s) })).sort((x, y) => x.c - y.c);
-    first ??= lineups[0].s;
-    const ok = lineups.find(({ s }) => !avoid?.has(lineupKey(s)));
-    if (ok) return withSlots(ok.s);
-  }
-  return withSlots(first); // đã đi hết mọi cách -> quay lại cách tốt nhất
+    if (W.pickElo) cost += Math.min(...lineups.map(({ s }) => eloCost(s)));
+    return { lineups, cost };
+  }).sort((x, y) => x.cost - y.cost); // sort ổn định: hoà thì giữ thứ tự ưu tiên
+
+  // còn cách nào không đụng cặp "tránh" thì chỉ đi trong các cách đó (kể cả khi "Xếp lại")
+  const all = options.flatMap((o) => o.lineups.map((x) => x.s));
+  const clean = all.filter((s) => !clashes(s));
+  const list = clean.length ? clean : all;
+  return withSlots(list.find((s) => !avoid?.has(lineupKey(s))) || list[0]); // đi hết -> quay lại cách tốt nhất
 }
 
 /** "Xếp lại": trả 4 người về khay rồi lấy cách xếp kế tiếp chưa đưa ra. */
-export function reshuffle(board, ci, people, nowMs, { history = [], avoid = new Set(), salt = "" } = {}) {
-  return autoFill(clearCourt(board, ci), ci, people, nowMs, { history, avoid, salt });
+export function reshuffle(board, ci, people, nowMs, { avoid = new Set(), ...opts } = {}) {
+  return autoFill(clearCourt(board, ci), ci, people, nowMs, { ...opts, avoid });
 }
 
 // ---------- lịch sử lượt đấu ----------

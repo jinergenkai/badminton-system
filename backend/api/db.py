@@ -382,6 +382,39 @@ def empty_board() -> dict:
     return {"present": [], "courts": [{"name": "Sân 1", "slots": [None, None, None, None]}]}
 
 
+# giá trị đầu = mặc định (xem web/src/lib/courts.js)
+RULES = {"mode": ("fair", "even", "mix"), "late": ("near", "none")}
+
+
+def list_pairs() -> list[dict]:
+    """Cặp hợp/tránh. Chỉ gọi SAU khi đã kiểm mật khẩu quản trị."""
+    con = connect()
+    try:
+        return [dict(r) for r in con.execute("SELECT a,b,kind FROM pairs ORDER BY kind,a,b")]
+    finally:
+        con.close()
+
+
+def set_pair(a, b, kind) -> None:
+    """kind: 'like' | 'avoid' | '' (bỏ)."""
+    a, b = sorted((str(a or ""), str(b or "")))
+    if not a or a == b:
+        raise ValueError("cần 2 người khác nhau")
+    if kind not in ("like", "avoid", ""):
+        raise ValueError("kind phải là like, avoid hoặc rỗng")
+    con = connect()
+    try:
+        if not kind:
+            con.execute("DELETE FROM pairs WHERE a=? AND b=?", (a, b))
+        else:
+            if con.execute("SELECT count(*) FROM players WHERE id IN (?,?)", (a, b)).fetchone()[0] != 2:
+                raise ValueError("không có người này")
+            con.execute("INSERT OR REPLACE INTO pairs(a,b,kind) VALUES(?,?,?)", (a, b, kind))
+        con.commit()
+    finally:
+        con.close()
+
+
 def clean_board(b) -> dict:
     """Kiểm + chuẩn hoá bảng xếp sân. Sai cấu trúc -> ValueError (400).
     Một người chỉ được ở 1 ô trên toàn bảng; người trên sân tự tính là có mặt."""
@@ -433,6 +466,17 @@ def clean_board(b) -> dict:
             if any(x and _ts(x) is None for x in t.values()):
                 raise ValueError("seen: giờ phải là ISO")
             out["seen"][str(pid)] = t
+    if "rules" in b:     # luật "Tự xếp" của riêng ngày đó
+        r = b["rules"] or {}
+        if not isinstance(r, dict):
+            raise ValueError("rules phải là object")
+        out["rules"] = {k: r.get(k) or v[0] for k, v in RULES.items()}
+        if any(out["rules"][k] not in v for k, v in RULES.items()):
+            raise ValueError("rules không hợp lệ")
+    if "warm" in b:      # giờ hết phông cầu, "" = không phông
+        out["warm"] = str(b["warm"] or "")
+        if out["warm"] and _ts(out["warm"]) is None:
+            raise ValueError("warm: giờ phải là ISO")
     return out
 
 
@@ -492,7 +536,7 @@ def save_board(day: str, rev: int, board) -> tuple[bool, dict]:
         row = con.execute("SELECT rev,data FROM boards WHERE day=?", (day,)).fetchone()
         cur = row["rev"] if row else 0
         old = json.loads(row["data"]) if row else {}
-        for k in ("plan", "seen"):           # web bản cũ không biết -> đừng làm mất
+        for k in ("plan", "seen", "rules", "warm"):           # web bản cũ không biết -> đừng làm mất
             if k not in clean and old.get(k):
                 clean[k] = old[k]
         if int(rev) != cur:

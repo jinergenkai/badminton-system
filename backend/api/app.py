@@ -15,6 +15,7 @@ Chức năng:
   POST /api/board  {pass,date,rev,board}     -> lưu bảng xếp sân (409 nếu lệch rev)
   POST /api/players/level {pass,id,level}    -> đặt trình độ (Elo khởi điểm), tính lại Elo
   POST /api/players/host  {pass,id,host}     -> đánh dấu host sân (nhãn hiển thị)
+  POST /api/pairs  {pass[,a,b,kind]}         -> cặp hợp/tránh (like|avoid|''=bỏ); luôn cần mật khẩu, trả cả danh sách
   POST /api/guests        {pass,name,short?} -> tạo khách vãng lai (mật khẩu quản trị)
   POST /api/guests/hide   {pass,id}          -> ẩn khách
 
@@ -390,6 +391,21 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(401, {"error": "sai mật khẩu quản trị"})
             try:
                 return self._send(200, {"ok": True, "id": db.save_round(body.get("round"))})
+            except ValueError as e:
+                return self._send(400, {"error": str(e)})
+            except Exception as e:  # noqa: BLE001
+                return self._send(500, {"error": str(e)})
+        # Cặp hợp/tránh: nhạy cảm nên ĐỌC cũng qua POST + mật khẩu, không có bản GET.
+        if path == "/api/pairs":
+            body = self._read_json()
+            if not isinstance(body, dict):
+                return self._send(400, {"error": "body không phải JSON"})
+            if not _pass_ok(body.get("pass")):
+                return self._send(401, {"error": "sai mật khẩu quản trị"})
+            try:
+                if "a" in body or "b" in body:
+                    db.set_pair(body.get("a"), body.get("b"), body.get("kind") or "")
+                return self._send(200, {"ok": True, "pairs": db.list_pairs()})
             except ValueError as e:
                 return self._send(400, {"error": str(e)})
             except Exception as e:  # noqa: BLE001
