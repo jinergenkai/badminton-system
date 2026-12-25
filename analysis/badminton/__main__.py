@@ -112,7 +112,10 @@ def main():
 
     if todo('pose'):
         t0 = time.time()
-        fr, k, s = players.estimate(video)
+        if cfg.get('pose_mode', 'full') == 'fast':        # same models, ~3x less work (players.estimate_fast)
+            fr, k, s = players.estimate_fast(video, load_cam())
+        else:
+            fr, k, s = players.estimate(video)
         np.savez_compressed(files['pose'], frame=fr, kpts=k, scores=s)
         log('pose', t0, f'{len(fr)} people-detections in {fr.max() + 1} frames')
 

@@ -46,6 +46,90 @@ def estimate(video, device='cuda'):
     return np.array(frames), np.float32(kpts).reshape(-1, 17, 2), np.float32(scores).reshape(-1, 17)
 
 
+def estimate_fast(video, cam, device='cuda', det_every=3, margin=1.2, back_margin=2.5, grow=0.08):
+    """Same models as `estimate` (YOLOX-x + RTMPose-x, so the same keypoint quality on the players),
+    about 3x less work:
+      - frames are decoded on a background thread (the GPU no longer waits for the CPU decoder);
+      - the person detector runs every `det_every` frames; in between, each box is re-made from that
+        person's keypoints of the previous frame and grown by `grow` — RTMPose re-centres inside its
+        1.25x padded crop, players move < ~20 px per frame at 30 fps;
+      - boxes whose feet are not on/around the court are dropped *before* pose (spectators on the
+        bench, people on the next court: `track_players` would discard them anyway);
+      - all boxes of a frame go through RTMPose in one batch instead of one call per person, and the
+        crop is normalised in float32 (rtmlib does it in float64: 2.4 ms per person on the CPU).
+    The margins equal `track_players`' own, so nobody it would keep is dropped here.
+    """
+    import queue
+    import threading
+
+    import torch  # noqa: F401
+    from rtmlib import Body
+    body = Body(det=str(DET), det_input_size=(640, 640), pose=str(POSE), pose_input_size=(288, 384),
+                backend='onnxruntime', device=device)
+    det, pose = body.det_model, body.pose_model
+    sess = pose.session
+    in_name = sess.get_inputs()[0].name
+    out_names = [o.name for o in sess.get_outputs()]
+    from rtmlib.tools.pose_estimation.pre_processings import bbox_xyxy2cs, top_down_affine
+    mean = np.float32(pose.mean).reshape(1, 1, 3)
+    std = np.float32(pose.std).reshape(1, 1, 3)
+
+    def prep(img, b):
+        c, sc = bbox_xyxy2cs(np.asarray(b, float), padding=1.25)
+        crop, sc = top_down_affine(pose.model_input_size, sc, c, img)
+        return ((crop.astype(np.float32) - mean) / std).transpose(2, 0, 1), c, sc
+
+    q = queue.Queue(maxsize=48)
+
+    def reader():
+        cap = cv2.VideoCapture(video)
+        while True:
+            ok, img = cap.read()
+            q.put(img if ok else None)
+            if not ok:
+                return
+    threading.Thread(target=reader, daemon=True).start()
+
+    def on_court(b):
+        X, Y = cam.to_floor(((b[0] + b[2]) / 2, b[3]))
+        return -margin <= X <= W + margin and -HALF - back_margin <= Y <= HALF + back_margin
+
+    frames, kpts, scores, f, boxes = [], [], [], 0, []
+    while True:
+        img = q.get()
+        if img is None:
+            break
+        if f % det_every == 0:
+            boxes = [b for b in det(img) if on_court(b)]
+        elif boxes:
+            boxes = [np.array([b[0] - (b[2] - b[0]) * grow / 2, b[1] - (b[3] - b[1]) * grow / 2,
+                               b[2] + (b[2] - b[0]) * grow / 2, b[3] + (b[3] - b[1]) * grow / 2]) for b in boxes]
+        if boxes:
+            pre = [prep(img, b) for b in boxes]
+            batch = np.ascontiguousarray(np.stack([p[0] for p in pre]))
+            sx, sy = sess.run(out_names, {in_name: batch})
+            for i, (_, c, s) in enumerate(pre):
+                k, sc = pose.postprocess([sx[i:i + 1], sy[i:i + 1]], c, s)
+                frames.append(f)
+                kpts.append(k[0])
+                scores.append(sc[0])
+            # the next in-between frame starts from where the people actually are now
+            boxes = [_box_from_kpts(k, s, b) for k, s, b in zip(kpts[-len(boxes):], scores[-len(boxes):], boxes)]
+        f += 1
+    return np.array(frames), np.float32(kpts).reshape(-1, 17, 2), np.float32(scores).reshape(-1, 17)
+
+
+def _box_from_kpts(k, s, old, thr=0.3):
+    """Tight box around the confident keypoints (head/feet margins added); the old box if too few."""
+    ok = s > thr
+    if ok.sum() < 6:
+        return np.asarray(old, float)
+    x0, y0 = k[ok].min(0)
+    x1, y1 = k[ok].max(0)
+    h = y1 - y0
+    return np.array([x0 - 0.15 * h, y0 - 0.15 * h, x1 + 0.15 * h, y1 + 0.08 * h])
+
+
 def foot_pixel(k, s, thr=0.3):
     ok = [j for j in (L_ANK, R_ANK) if s[j] > thr]
     if ok:
