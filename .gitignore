@@ -8,3 +8,7 @@ __pycache__/
 # Keys sinh để deploy — không bao giờ commit
 .env.deploy
 backend/.env.deploy
+
+# File nghe thử, nháp âm thanh — chỉ để trên máy
+/Claude outputs/
+/watch/phone/temp/
